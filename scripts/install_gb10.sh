@@ -5,7 +5,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v ffmpeg >/dev/null || sudo apt-get install -y ffmpeg
-python3 -m venv .venv
+# --copies: real python binary inside .venv. Perplexity's sandbox refused to exec the default symlink
+# ("bad interpreter: Permission denied"). An existing venv can be converted in place with:
+#   rm .venv/bin/python .venv/bin/python3 .venv/bin/python3.*; python3 -m venv --upgrade --copies .venv
+python3 -m venv --copies .venv
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -e '.[test]'
 # PyTorch with CUDA for ARM64 (sbsa). If this index has no wheel for your Python, try cu128, or plain `pip install torch`.
