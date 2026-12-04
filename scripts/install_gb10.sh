@@ -9,6 +9,6 @@ python3 -m venv .venv
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -e '.[test]'
 # PyTorch with CUDA for ARM64 (sbsa). If this index has no wheel for your Python, try cu128, or plain `pip install torch`.
-.venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cu130 || .venv/bin/pip install -q torch
+.venv/bin/pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cu130 || .venv/bin/pip install -q torch torchvision
 VENV="$PWD/.venv" bash scripts/get_rife.sh
 .venv/bin/frame-fixer doctor

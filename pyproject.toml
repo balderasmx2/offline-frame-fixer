@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-rife = ["torch>=2.5"]
+rife = ["torch>=2.5", "torchvision"]
 test = ["pytest>=8"]
 
 [project.scripts]
