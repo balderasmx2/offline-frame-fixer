@@ -13,7 +13,7 @@ if [ ! -f "$DEST/train_log/flownet.pkl" ]; then
   rm -rf /tmp/rife425 && mkdir /tmp/rife425 && unzip -q /tmp/rife425.zip -d /tmp/rife425
   # the zip holds a train_log folder with flownet.pkl and the model .py files
   src=$(dirname "$(find /tmp/rife425 -name flownet.pkl | head -1)")
-  find "$src" -maxdepth 1 -type f -exec cp {} "$DEST/train_log/" ;
+  find "$src" -maxdepth 1 -type f -exec cp {} "$DEST/train_log/" \;
 fi
 ls "$DEST/train_log"
 echo "RIFE ready in $DEST. Check with: $VENV/bin/frame-fixer doctor"
