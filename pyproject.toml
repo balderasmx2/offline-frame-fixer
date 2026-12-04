@@ -25,4 +25,4 @@ frame-fixer = "frame_fixer.cli:main"
 packages = ["frame_fixer"]
 
 [tool.setuptools.package-data]
-frame_fixer = ["viewer.html"]
+frame_fixer = ["viewer.html", "ui.html"]

@@ -3,6 +3,7 @@
     frame-fixer repair CLIP                 find dropped frames in one clip and repair them
     frame-fixer plate-sync SOURCE PLATE     check an AI plate frame-by-frame against its source and re-sync it
     frame-fixer doctor                      check ffmpeg, GPU and RIFE on this machine
+    frame-fixer ui [--source S --plate P]   open the local web UI
 """
 
 from __future__ import annotations
@@ -98,7 +99,7 @@ def cmd_repair(args) -> dict:
                      "tc_out": out_clock.tc(b), "reason": e.get("why", ""), "method": "interpolated" if e["op"] == "interp" else "held",
                      "between_input_frames": f"{e.get('a', e.get('src'))}-{e.get('b', e.get('src'))}"})
     result["synthetic_spans"] = rows
-    if syn or args.force:
+    if (syn or args.force) and not args.check_only:
         ext = ".mov" if args.codec == "prores" else (".mkv" if args.codec == "ffv1" else ".mp4")
         fixed = out / f"{clip.stem}_fixed{ext}"
         result["interpolation"] = _render(plan, clip, info, fps, info["timecode"], fixed, args)
@@ -208,13 +209,13 @@ def cmd_plate_sync(args) -> dict:
                      "method": "interpolated" if e["op"] == "interp" else "held",
                      "between_plate_frames": f"{e.get('a', e.get('src'))}-{e.get('b', e.get('src'))}"})
     result["synthetic_spans"] = rows
-    if not in_sync or args.force:
+    if (not in_sync or args.force) and not args.check_only:
         ext = ".mov" if args.codec == "prores" else (".mkv" if args.codec == "ffv1" else ".mp4")
         fixed = out / f"{plate.stem}_synced{ext}"
         size = si if args.size == "source" else pi
         result["interpolation"] = _render(plan, plate, size, fps, si["timecode"], fixed, args)
         result["outputs"]["fixed_plate"] = str(fixed)
-    if not args.no_viewer:
+    if not args.no_viewer and not args.check_only:
         tracks = {"source": src, "plate": plate}
         if "fixed_plate" in result["outputs"]:
             tracks["fixed"] = result["outputs"]["fixed_plate"]
@@ -302,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--codec", choices=["prores", "h264", "ffv1"], default="prores")
         p.add_argument("--no-viewer", action="store_true", help="skip the HTML compare viewer")
         p.add_argument("--force", action="store_true", help="render outputs even if nothing needs fixing")
+        p.add_argument("--check-only", action="store_true", help="analyse and report only; write no video")
 
     p = sub.add_parser("repair", help="find and repair dropped frames in one clip")
     p.add_argument("clip")
@@ -314,9 +316,19 @@ def main(argv: list[str] | None = None) -> int:
     common(p)
     p = sub.add_parser("doctor", help="check ffmpeg, GPU and RIFE on this machine")
     p.add_argument("--rife-dir")
+    p = sub.add_parser("ui", help="open the local web UI (starts it in the background if needed)")
+    p.add_argument("--source")
+    p.add_argument("--plate")
+    p.add_argument("--clip")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--no-open", action="store_true", help="print the URL without opening a browser")
     args = ap.parse_args(argv)
     try:
-        res = {"repair": cmd_repair, "plate-sync": cmd_plate_sync, "doctor": cmd_doctor}[args.cmd](args)
+        if args.cmd == "ui":
+            from . import ui
+            res = ui.launch(args)
+        else:
+            res = {"repair": cmd_repair, "plate-sync": cmd_plate_sync, "doctor": cmd_doctor}[args.cmd](args)
     except Exception as e:  # noqa: BLE001
         res = {"ok": False, "command": args.cmd, "error": f"{type(e).__name__}: {e}"}
     print(json.dumps(res, indent=2, default=str))

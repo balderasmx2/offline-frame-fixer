@@ -120,3 +120,32 @@ def test_plate_sync_size_source(demo, tmp_path, capsys):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                           "-of", "csv=p=0", r["outputs"]["fixed_plate"]], capture_output=True, text=True)
     assert out.stdout.strip() == "1280,720"
+
+
+def test_ui_server_check(demo, tmp_path, monkeypatch):
+    import threading
+    import time
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from frame_fixer import ui
+
+    monkeypatch.setattr(ui, "WORK", tmp_path)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), ui.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        assert b"offline-frame-fixer" in urllib.request.urlopen(base + "/").read()
+        body = json.dumps({"mode": "plate-sync", "check_only": True, "source": str(demo / "source.mov"),
+                           "plate": str(demo / "plate_ai.mp4")}).encode()
+        req = urllib.request.Request(base + "/api/run", body, {"Content-Type": "application/json"})
+        jid = json.loads(urllib.request.urlopen(req).read())["job"]
+        for _ in range(300):
+            job = json.loads(urllib.request.urlopen(f"{base}/api/job/{jid}").read())
+            if job["status"] != "running":
+                break
+            time.sleep(0.2)
+        assert job["status"] == "done"
+        assert job["result"]["counts"]["duplicate"] == 2 and "fixed_plate" not in job["result"]["outputs"]
+    finally:
+        srv.shutdown()

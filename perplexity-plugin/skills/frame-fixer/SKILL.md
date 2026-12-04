@@ -21,6 +21,16 @@ An AI plate against its SOURCE shot (two files: the original first, the AI plate
 ~/offline-frame-fixer/.venv/bin/frame-fixer plate-sync <SOURCE> <PLATE>
 ```
 
+If the user asks for the app, the UI, the page or a visual check, open the local UI instead (same paths,
+leave out the ones not given). It returns at once:
+
+```
+~/offline-frame-fixer/.venv/bin/frame-fixer ui --source <SOURCE> --plate <PLATE>
+~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <CLIP>
+```
+
+Then give the `url` it printed and say: press Check to find bad frames, Fix to write the synced plate.
+
 - Use the paths exactly as the user gave them. Run the command once, nothing before it.
 - If the user asks where to save, add `-o <FOLDER>`.
 
