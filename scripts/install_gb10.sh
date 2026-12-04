@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Install offline-frame-fixer on the Dell Pro Precision GB10 (ARM64, NVIDIA GB10, DGX OS / Ubuntu).
+#   git clone https://github.com/balderasmx2/offline-frame-fixer ~/offline-frame-fixer
+#   bash ~/offline-frame-fixer/scripts/install_gb10.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+command -v ffmpeg >/dev/null || sudo apt-get install -y ffmpeg
+python3 -m venv .venv
+.venv/bin/pip install -q --upgrade pip
+.venv/bin/pip install -q -e '.[test]'
+# PyTorch with CUDA for ARM64 (sbsa). If this index has no wheel for your Python, try cu128, or plain `pip install torch`.
+.venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cu130 || .venv/bin/pip install -q torch
+VENV="$PWD/.venv" bash scripts/get_rife.sh
+.venv/bin/frame-fixer doctor
