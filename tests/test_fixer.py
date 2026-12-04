@@ -109,3 +109,14 @@ def test_plate_sync_clean_plate_says_nothing_to_fix(demo, tmp_path, capsys):
     assert main(["plate-sync", str(demo / "source.mov"), str(clean), "-o", str(tmp_path / "o"), "--no-viewer"]) == 0
     r = json.loads(capsys.readouterr().out)
     assert r["in_sync"] is True and "fixed_plate" not in r["outputs"]
+
+
+def test_plate_sync_size_source(demo, tmp_path, capsys):
+    assert main(["plate-sync", str(demo / "source.mov"), str(demo / "plate_ai.mp4"), "-o", str(tmp_path),
+                 "--interp", "flow", "--no-viewer", "--size", "source"]) == 0
+    r = json.loads(capsys.readouterr().out)
+    assert r["resolution"] == {"source": "1280x720", "plate": "1024x576", "fixed": "1280x720"}
+    assert "extra copies of source frame 01:00:02:12" in [p for p in r["problems"] if p["type"] == "duplicate"][0]["text"]
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                          "-of", "csv=p=0", r["outputs"]["fixed_plate"]], capture_output=True, text=True)
+    assert out.stdout.strip() == "1280,720"
