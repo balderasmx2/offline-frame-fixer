@@ -1,0 +1,4 @@
+{
+  "name": "offline-frame-fixer",
+  "description": "Repairs dropped and frozen frames in camera clips, and checks AI plates (restyles, neural renders) frame by frame against their source, flags missing, duplicated or shifted frames by timecode, and re-syncs them 1:1 with local RIFE interpolation. Every synthetic frame is reported. Runs locally on a Dell GB10 with Perplexity Portable Computer, no cloud."
+}

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>offline-frame-fixer viewer</title>
+<style>
+:root{--bg:#111316;--panel:#1b1e23;--line:#2c3038;--txt:#e6e8eb;--dim:#8b93a1;--accent:#4fb3ff;--bad:#ff6b5e;--syn:#ffc24a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,sans-serif}
+header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:16px;margin:0}#sum{color:var(--dim);font-size:13px}
+main{padding:14px 18px;display:grid;gap:12px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+select,button{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 9px;font:inherit}
+button.on{border-color:var(--accent);color:var(--accent)}
+#stage{position:relative;max-width:1200px;width:100%;user-select:none;cursor:ew-resize;background:#000}
+#stage canvas{width:100%;display:block}
+.lab{position:absolute;top:8px;padding:2px 8px;background:#000a;border-radius:4px;font-size:12px}
+#labA{left:8px}#labB{right:8px}
+#syn{position:absolute;bottom:8px;left:8px;padding:3px 8px;border-radius:4px;background:var(--syn);color:#000;font-weight:600;display:none}
+#tl{position:relative;height:34px;max-width:1200px;background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+#tl .m{position:absolute;top:4px;bottom:4px;min-width:2px;border-radius:1px}
+#tl #ph{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+#info{font-variant-numeric:tabular-nums;color:var(--dim)}
+#list{max-width:1200px;border-collapse:collapse;font-size:13px}#list td,#list th{padding:3px 10px;border-bottom:1px solid var(--line);text-align:left}
+#list tr{cursor:pointer}#list tr:hover{background:var(--panel)}
+.k{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+</style></head><body>
+<header><h1 id="title"></h1><span id="sum"></span></header>
+<main>
+<div class="bar">
+ <label>Left <select id="selA"></select></label>
+ <label>Right <select id="selB"></select></label>
+ <button id="mWipe" class="on">Wipe</button><button id="mDiff">Difference</button><button id="mBlend">50/50</button>
+ <button id="bEdges">Source edges</button>
+ <span style="flex:1"></span>
+ <button id="prev">◀ frame</button><button id="play">Play</button><button id="next">frame ▶</button>
+ <button id="pflag">◀ flag</button><button id="nflag">flag ▶</button>
+</div>
+<div id="stage"><canvas id="cv"></canvas><span class="lab" id="labA"></span><span class="lab" id="labB"></span><span id="syn">SYNTHETIC</span></div>
+<div id="tl"><div id="ph"></div></div>
+<div id="info"></div>
+<table id="list"><thead><tr><th>Frame</th><th>Timecode</th><th>What</th></tr></thead><tbody></tbody></table>
+</main>
+<script src="data.js"></script>
+<script>
+const D=window.FF_DATA,N=D.positions.length,cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const COL={synthetic:'#ffc24a',missing:'#ff6b5e',duplicate:'#c58bff',weak_match:'#8b93a1',jump:'#ff9d5e',freeze:'#ffc24a',gap:'#ff6b5e'};
+let pos=0,split=.5,mode='wipe',edges=false,playing=null;const cache={};
+function img(track,idx){const k=track+'/'+idx;if(!cache[k]){const i=new Image();i.src=track+'/'+String(idx).padStart(6,'0')+(track==='edges'?'.png':'.jpg');i.onload=draw;cache[k]=i}return cache[k]}
+function idx(track,p){const v=D.positions[p][track];return Math.max(0,Math.min(v,(D.counts[track]||1)-1))}
+const selA=document.getElementById('selA'),selB=document.getElementById('selB');
+D.tracks.forEach(t=>{selA.add(new Option(t,t));selB.add(new Option(t,t))});
+selA.value=D.tracks[0];selB.value=D.tracks[D.tracks.length-1];
+document.getElementById('title').textContent=D.title;document.getElementById('sum').textContent=D.summary.join(' · ');
+if(!D.edges)document.getElementById('bEdges').style.display='none';
+function draw(){const A=img(selA.value,idx(selA.value,pos)),B=img(selB.value,idx(selB.value,pos));
+ if(!A.complete||!B.complete||!A.naturalWidth)return;
+ cv.width=A.naturalWidth;cv.height=A.naturalHeight;const W=cv.width,H=cv.height;
+ cx.globalCompositeOperation='source-over';cx.globalAlpha=1;cx.drawImage(A,0,0,W,H);
+ if(mode==='wipe'){cx.save();cx.beginPath();cx.rect(W*split,0,W,H);cx.clip();cx.drawImage(B,0,0,W,H);cx.restore();
+  cx.fillStyle='#fff';cx.fillRect(W*split-1,0,2,H)}
+ else if(mode==='diff'){cx.globalCompositeOperation='difference';cx.drawImage(B,0,0,W,H)}
+ else{cx.globalAlpha=.5;cx.drawImage(B,0,0,W,H)}
+ cx.globalCompositeOperation='source-over';cx.globalAlpha=1;
+ if(edges){const E=img('edges',idx('edges',pos));if(E.complete&&E.naturalWidth)cx.drawImage(E,0,0,W,H)}
+ const P=D.positions[pos];document.getElementById('labA').textContent=selA.value+' #'+idx(selA.value,pos);
+ document.getElementById('labB').textContent=selB.value+' #'+idx(selB.value,pos);
+ document.getElementById('syn').style.display=P.synthetic&&(selA.value==='fixed'||selB.value==='fixed')?'block':'none';
+ document.getElementById('ph').style.left=(pos/(Math.max(1,N-1))*100)+'%';
+ document.getElementById('info').textContent=`position ${pos+1}/${N} · ${P.tc||''} ${P.note?'· '+P.note:''}`;
+ for(let k=1;k<4&&pos+k<N;k++){img(selA.value,idx(selA.value,pos+k));img(selB.value,idx(selB.value,pos+k))}}
+function go(p){pos=Math.max(0,Math.min(N-1,p));draw()}
+const stage=document.getElementById('stage');
+stage.addEventListener('mousemove',e=>{if(mode!=='wipe')return;const r=stage.getBoundingClientRect();split=(e.clientX-r.left)/r.width;draw()});
+const tl=document.getElementById('tl');
+D.flags.forEach(f=>{const m=document.createElement('div');m.className='m';m.title=f.label;
+ m.style.left=(f.pos/Math.max(1,N-1)*100)+'%';m.style.width=Math.max(.2,(f.len||1)/N*100)+'%';m.style.background=COL[f.kind]||'#fff';tl.appendChild(m)});
+tl.addEventListener('click',e=>{const r=tl.getBoundingClientRect();go(Math.round((e.clientX-r.left)/r.width*(N-1)))});
+const tb=document.querySelector('#list tbody');
+D.flags.forEach(f=>{const tr=document.createElement('tr');tr.innerHTML=`<td><span class="k" style="background:${COL[f.kind]||'#fff'}"></span>${f.pos}</td><td>${D.positions[f.pos].tc||''}</td><td>${f.label}</td>`;tr.onclick=()=>go(f.pos);tb.appendChild(tr)});
+function setMode(m){mode=m;['mWipe','mDiff','mBlend'].forEach(id=>document.getElementById(id).classList.toggle('on',id==={wipe:'mWipe',diff:'mDiff',blend:'mBlend'}[m]));draw()}
+document.getElementById('mWipe').onclick=()=>setMode('wipe');document.getElementById('mDiff').onclick=()=>setMode('diff');document.getElementById('mBlend').onclick=()=>setMode('blend');
+document.getElementById('bEdges').onclick=e=>{edges=!edges;e.target.classList.toggle('on',edges);draw()};
+selA.onchange=selB.onchange=draw;
+document.getElementById('prev').onclick=()=>go(pos-1);document.getElementById('next').onclick=()=>go(pos+1);
+const fpos=D.flags.map(f=>f.pos).sort((a,b)=>a-b);
+document.getElementById('nflag').onclick=()=>{const n=fpos.find(p=>p>pos);if(n!==undefined)go(n)};
+document.getElementById('pflag').onclick=()=>{const n=[...fpos].reverse().find(p=>p<pos);if(n!==undefined)go(n)};
+document.getElementById('play').onclick=e=>{if(playing){clearInterval(playing);playing=null;e.target.textContent='Play';return}
+ e.target.textContent='Pause';playing=setInterval(()=>go(pos+1>=N?0:pos+1),1000/D.fps)};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')go(pos-1);if(e.key==='ArrowRight')go(pos+1);if(e.key===' '){e.preventDefault();document.getElementById('play').click()}});
+draw();
+</script></body></html>
