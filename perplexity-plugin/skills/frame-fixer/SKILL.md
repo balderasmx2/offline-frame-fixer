@@ -1,6 +1,6 @@
 ---
 name: frame-fixer
-description: Repair dropped, frozen or missing frames in a video clip, or check an AI plate (restyle, neural render, AI-generated version of a shot) against its source shot frame by frame and re-sync it. Use when the user mentions dropped frames, stutter, frozen frames, frame drops, an AI plate or restyle that is out of sync, frames that do not match 1:1, or retiming a plate to its source. Do not use for pan judder, color, or judging image quality.
+description: The Frame Fixer (offline-frame-fixer) tool and its local app/UI, installed at ~/offline-frame-fixer. Use when the user says frame fixer, Frame Fixer app, frame-fixer, or asks to repair dropped, frozen or missing frames in a video clip, or check an AI plate (restyle, neural render, AI-generated version of a shot) against its source shot frame by frame and re-sync it. Use when the user mentions dropped frames, stutter, frozen frames, frame drops, an AI plate or restyle that is out of sync, frames that do not match 1:1, or retiming a plate to its source. Do not use for pan judder, color, or judging image quality.
 ---
 
 # Offline frame fixer
