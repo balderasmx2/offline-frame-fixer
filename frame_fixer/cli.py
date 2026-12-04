@@ -3,6 +3,7 @@
     frame-fixer repair CLIP                 find dropped frames in one clip and repair them
     frame-fixer plate-sync SOURCE PLATE     check an AI plate frame-by-frame against its source and re-sync it
     frame-fixer doctor                      check ffmpeg, GPU and RIFE on this machine
+    frame-fixer ui [--source S --plate P]   open the local web UI
 """
 
 from __future__ import annotations
@@ -48,8 +49,16 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
 def _render(plan, src, info_out, fps, tc, out_path, args):
     interpolator, notes = interp.make(args.interp, args.rife_dir)
     w = Writer(out_path, info_out["width"], info_out["height"], fps, args.codec, tc)
+    size = (info_out["width"], info_out["height"])
+
+    def put(_p, frame):
+        if (frame.shape[1], frame.shape[0]) != size:
+            import cv2
+            frame = cv2.resize(frame, size, interpolation=cv2.INTER_LANCZOS4)
+        w.write(frame)
+
     t0 = time.time()
-    repair.render(plan, src, interpolator, writer=w)
+    repair.render(plan, src, interpolator, on_frame=put)
     w.close()
     return {"backend": interpolator.name, "detail": interpolator.detail, "notes": notes,
             "seconds": round(time.time() - t0, 1)}
@@ -90,7 +99,7 @@ def cmd_repair(args) -> dict:
                      "tc_out": out_clock.tc(b), "reason": e.get("why", ""), "method": "interpolated" if e["op"] == "interp" else "held",
                      "between_input_frames": f"{e.get('a', e.get('src'))}-{e.get('b', e.get('src'))}"})
     result["synthetic_spans"] = rows
-    if syn or args.force:
+    if (syn or args.force) and not args.check_only:
         ext = ".mov" if args.codec == "prores" else (".mkv" if args.codec == "ffv1" else ".mp4")
         fixed = out / f"{clip.stem}_fixed{ext}"
         result["interpolation"] = _render(plan, clip, info, fps, info["timecode"], fixed, args)
@@ -144,9 +153,10 @@ def cmd_plate_sync(args) -> dict:
             problems.append(e)
         elif t == "duplicate":
             e["source_tc"] = clock.tc(e["source_frame"])
-            e["text"] = (f"plate frames {e['plate_frame']}-{e['plate_frame'] + e['count'] - 1} repeat source "
-                         f"{e['source_tc']}" if e["count"] > 1 else
-                         f"plate frame {e['plate_frame']} repeats source {e['source_tc']}")
+            e["text"] = (f"plate frames {e['plate_frame']}-{e['plate_frame'] + e['count'] - 1} are extra copies of "
+                         f"source frame {e['source_tc']} (removed in the fixed plate)" if e["count"] > 1 else
+                         f"plate frame {e['plate_frame']} is an extra copy of source frame {e['source_tc']} "
+                         f"(removed in the fixed plate)")
             problems.append(e)
         elif t == "weak_match":
             e["text"] = (f"plate frames {e['plate_frames'][0]}-{e['plate_frames'][1]} barely match the source "
@@ -166,6 +176,14 @@ def cmd_plate_sync(args) -> dict:
                   for e in segs],
         "problems": [{k: v for k, v in e.items()} for e in problems],
         "match_score_median": round(sorted(res.score)[len(res.score) // 2], 3),
+        "how_matched": ("Frames are matched by structure (edge maps after local contrast normalisation), not by "
+                        "pixels or color, because an AI restyle is meant to look different. Pixel or color "
+                        "comparisons between source and plate are expected to be near zero and say nothing about "
+                        "sync. A median structure match of 0.5 to 0.9 is normal for a restyle; weak_match flags "
+                        "frames far below this plate's own median."),
+        "resolution": {"source": f"{si['width']}x{si['height']}", "plate": f"{pi['width']}x{pi['height']}",
+                       "fixed": (f"{si['width']}x{si['height']}" if args.size == "source"
+                                 else f"{pi['width']}x{pi['height']}")},
         "outputs": {},
     }
     if si["fps_label"] != pi["fps_label"]:
@@ -181,7 +199,7 @@ def cmd_plate_sync(args) -> dict:
                              f"{result['match_score_median']}). Nothing to fix.")
     else:
         result["verdict"] = (f"Plate is NOT 1:1: {counts['missing'] + counts['missing_head'] + counts['missing_tail']} "
-                             f"source frame(s) missing, {counts['duplicate']} duplicated. Fixed plate has {len(plan)} "
+                             f"source frame(s) missing, {counts['duplicate']} extra duplicate plate frame(s). Fixed plate has {len(plan)} "
                              f"frames, 1:1 with the source; {len(syn)} are synthetic.")
     rows = []
     for a, b in _runs(syn):
@@ -191,12 +209,13 @@ def cmd_plate_sync(args) -> dict:
                      "method": "interpolated" if e["op"] == "interp" else "held",
                      "between_plate_frames": f"{e.get('a', e.get('src'))}-{e.get('b', e.get('src'))}"})
     result["synthetic_spans"] = rows
-    if not in_sync or args.force:
+    if (not in_sync or args.force) and not args.check_only:
         ext = ".mov" if args.codec == "prores" else (".mkv" if args.codec == "ffv1" else ".mp4")
         fixed = out / f"{plate.stem}_synced{ext}"
-        result["interpolation"] = _render(plan, plate, pi, fps, si["timecode"], fixed, args)
+        size = si if args.size == "source" else pi
+        result["interpolation"] = _render(plan, plate, size, fps, si["timecode"], fixed, args)
         result["outputs"]["fixed_plate"] = str(fixed)
-    if not args.no_viewer:
+    if not args.no_viewer and not args.check_only:
         tracks = {"source": src, "plate": plate}
         if "fixed_plate" in result["outputs"]:
             tracks["fixed"] = result["outputs"]["fixed_plate"]
@@ -284,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--codec", choices=["prores", "h264", "ffv1"], default="prores")
         p.add_argument("--no-viewer", action="store_true", help="skip the HTML compare viewer")
         p.add_argument("--force", action="store_true", help="render outputs even if nothing needs fixing")
+        p.add_argument("--check-only", action="store_true", help="analyse and report only; write no video")
 
     p = sub.add_parser("repair", help="find and repair dropped frames in one clip")
     p.add_argument("clip")
@@ -291,12 +311,24 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("plate-sync", help="check an AI plate against its source frame by frame and re-sync it")
     p.add_argument("source")
     p.add_argument("plate")
+    p.add_argument("--size", choices=["plate", "source"], default="plate",
+                   help="fixed plate resolution: keep the plate's (default) or scale to the source's")
     common(p)
     p = sub.add_parser("doctor", help="check ffmpeg, GPU and RIFE on this machine")
     p.add_argument("--rife-dir")
+    p = sub.add_parser("ui", help="open the local web UI (starts it in the background if needed)")
+    p.add_argument("--source")
+    p.add_argument("--plate")
+    p.add_argument("--clip")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--no-open", action="store_true", help="print the URL without opening a browser")
     args = ap.parse_args(argv)
     try:
-        res = {"repair": cmd_repair, "plate-sync": cmd_plate_sync, "doctor": cmd_doctor}[args.cmd](args)
+        if args.cmd == "ui":
+            from . import ui
+            res = ui.launch(args)
+        else:
+            res = {"repair": cmd_repair, "plate-sync": cmd_plate_sync, "doctor": cmd_doctor}[args.cmd](args)
     except Exception as e:  # noqa: BLE001
         res = {"ok": False, "command": args.cmd, "error": f"{type(e).__name__}: {e}"}
     print(json.dumps(res, indent=2, default=str))

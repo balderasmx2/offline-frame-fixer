@@ -21,12 +21,28 @@ An AI plate against its SOURCE shot (two files: the original first, the AI plate
 ~/offline-frame-fixer/.venv/bin/frame-fixer plate-sync <SOURCE> <PLATE>
 ```
 
+If the user asks for the app, the UI, the page or a visual check, open the local UI instead (same paths,
+leave out the ones not given). It returns at once:
+
+```
+~/offline-frame-fixer/.venv/bin/frame-fixer ui --source <SOURCE> --plate <PLATE>
+~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <CLIP>
+```
+
+Then give the `url` it printed and say: press Check to find bad frames, Fix to write the synced plate.
+
 - Use the paths exactly as the user gave them. Run the command once, nothing before it.
 - If the user asks where to save, add `-o <FOLDER>`.
 
 ## Forbidden
 
-- Do not run ffmpeg, python, or any other tool on the clips. Do not write your own report.
+- Run ONE command and answer from its JSON. Do not check, verify or re-analyze the result yourself.
+- Do not run ffmpeg, ffprobe, python, or any other tool on the clips. Do not make contact sheets, crops,
+  frame grabs or extra files. Do not write your own report.
+- Never compare source and plate by pixels or color. An AI plate is MEANT to look different; the tool
+  matches by structure (edges). Pixel similarity near zero is expected and is not a problem.
+- Only talk about the files the user named. Other files in the folder (for example `dropped.mkv`) are not
+  part of this job.
 - Never overwrite or delete the user's files. The tool writes new files next to them.
 - If the command fails or is not found, STOP. Show the exact command and error. Do not work around it.
 
@@ -43,7 +59,12 @@ For `plate-sync`:
 2. Each item in `problems`: quote its `text`.
 3. `drift`: where the plate is ahead or behind the source (`offset_frames`).
 4. `fix.synthetic_frames` and `synthetic_spans` (frames the tool made, by timecode). Say that these frames should be reviewed before final.
-5. `interpolation.detail` and any `notes` or `warning`.
+5. `resolution`: source, plate and fixed plate sizes. If they differ, say the user can re-run with
+   `--size source` to scale the fixed plate to the source size.
+6. `interpolation.detail` and any `notes` or `warning`.
+
+`match_score_median` is a structure score: 0.5 to 0.9 is normal for a restyle. Only `weak_match` items
+mean a frame might be broken. If the user asks how matching works, quote `how_matched`.
 
 Last, list every path in `outputs` exactly as printed, and tell the user to open `viewer` in a browser to compare source, plate and fixed plate. If `ok` is false, give the `error`. Say only what the JSON says.
 

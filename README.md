@@ -47,6 +47,19 @@ Each run writes `viewer/index.html`, an offline page (no server) to show the res
   fixed plate lock in
 - a timeline with every flag; click to jump, step frame by frame, and a SYNTHETIC badge on made frames
 
+## Local UI
+
+```bash
+frame-fixer ui --source ~/shots/sh010_src.mov --plate ~/shots/sh010_restyle.mp4
+```
+
+Opens `http://127.0.0.1:8765` (this machine only). Browse or drop the source and the AI plate, press
+**Check** for the timecoded list of bad frames in a few seconds, then **Fix** to write the synced plate with
+RIFE and open the compare viewer in the same page. A *Dropped frames* tab does the same for one clip.
+The command starts the server in the background and returns, so Perplexity can open it for you
+("open the frame fixer app for these two files"). Dropped files are copied into `~/frame-fixer-runs/`, where
+every run's outputs also go.
+
 ## Install on the GB10
 
 ```bash
@@ -77,7 +90,7 @@ Written next to the input (`<name>_fixed/` or `<plate>_synced/`), or to `-o FOLD
 
 | File | |
 |---|---|
-| `*_fixed.mov` / `*_synced.mov` | repaired clip or re-synced plate, ProRes 422 HQ, constant frame rate, source timecode (`--codec h264` or `ffv1` also) |
+| `*_fixed.mov` / `*_synced.mov` | repaired clip or re-synced plate, ProRes 422 HQ, constant frame rate, source timecode (`--codec h264` or `ffv1` also). The synced plate keeps the plate's resolution; `--size source` scales it to the source's. |
 | `report.json` | everything the command printed |
 | `synthetic_frames.csv` | every synthetic span: frames, timecode in/out, reason, method, which input frames it came from |
 | `frame_map.csv` | plate-sync only: plate frame → source frame, source timecode, match score |
