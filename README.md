@@ -78,11 +78,21 @@ says so in every report (`interpolation.detail`).
    `https://github.com/balderasmx2/offline-frame-fixer/tree/main/perplexity-plugin`
 2. Start a new chat, pick **PPLX 27B** in the model selector, and check it says *You're working locally*.
 3. Add the footage folder with the chat's folder chip (so the tool can write next to the clips).
-4. Ask, for example: *"This AI plate doesn't line up with the source, check it:
-   ~/shots/sh010_src.mov ~/shots/sh010_restyle.mp4"*.
+4. Name the skill and give the command. This is the prompt used on the GB10 (PPLX 27B, finished in 20 s,
+   0.00 credits, 361 local tokens):
+
+   > Use the frame-fixer skill. Run exactly this one command and give me the url it prints:
+   > `~/offline-frame-fixer/.venv/bin/frame-fixer ui --no-open --source ~/ff-demo/source.mov --plate ~/ff-demo/plate_ai.mp4`
+
+   For a report instead of the page, ask it to run `frame-fixer plate-sync SOURCE PLATE` and explain the result.
 
 The skill only runs the one command and explains the JSON it prints. Local models improvise when given long
-instructions, so all the logic lives in the tool.
+instructions (an early test spent 10 minutes re-checking a restyle by pixels), so all the logic lives in the
+tool and the skill forbids the agent's own analysis.
+
+Gotchas seen on the GB10: run `git pull && .venv/bin/pip install -e .` after updating; the venv must hold a
+real python binary (`--copies`, done by the installer) or Perplexity's sandbox refuses to run it; re-import the
+plugin after skill changes and start a new chat.
 
 ## Outputs
 
