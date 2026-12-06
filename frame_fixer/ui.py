@@ -33,6 +33,15 @@ VIDEO_EXT = {".mov", ".mp4", ".mxf", ".mkv", ".avi", ".m4v", ".webm"}
 PAGE = Path(__file__).with_name("ui.html")
 
 JOBS: dict[str, dict] = {}
+
+
+def _stamp() -> str:
+    """Changes whenever the installed code changes, so `frame-fixer ui` can replace an outdated server."""
+    pkg = Path(__file__).parent
+    return str(max(int(f.stat().st_mtime) for f in pkg.glob("*.py")))
+
+
+STAMP = _stamp()
 LOCK = threading.Lock()
 
 
@@ -113,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
                 job["elapsed"] = round(time.time() - job["started"], 1)
             return self._json(job)
         if u.path == "/api/ping":
-            return self._json({"ok": True})
+            return self._json({"ok": True, "stamp": STAMP, "pid": os.getpid()})
         if u.path.startswith("/runs/"):
             rel = urllib.parse.unquote(u.path[len("/runs/"):])
             f = (WORK / rel).resolve()
@@ -162,17 +171,32 @@ def serve(port: int) -> None:
     ThreadingHTTPServer((HOST, port), Handler).serve_forever()
 
 
-def _alive(port: int) -> bool:
+def _ping(port: int) -> dict | None:
     try:
         with urllib.request.urlopen(f"http://{HOST}:{port}/api/ping", timeout=1) as r:
-            return r.status == 200
+            return json.loads(r.read())
     except Exception:  # noqa: BLE001
-        return False
+        return None
+
+
+def _alive(port: int) -> bool:
+    return _ping(port) is not None
 
 
 def launch(args) -> dict:
     """Start the server in the background if needed, open the page with any paths filled in."""
     port = args.port
+    old = _ping(port)
+    if old and old.get("stamp") != _stamp() and old.get("pid"):
+        import signal
+        try:  # an older version of this server is running: replace it so updates show up
+            os.kill(int(old["pid"]), signal.SIGTERM)
+        except OSError:
+            pass
+        for _ in range(25):
+            if not _alive(port):
+                break
+            time.sleep(0.2)
     if not _alive(port):
         log = WORK / "ui.log"
         WORK.mkdir(parents=True, exist_ok=True)
