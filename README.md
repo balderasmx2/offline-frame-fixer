@@ -103,6 +103,16 @@ says so in every report (`interpolation.detail`).
 
    For a report instead of the page, ask it to run `frame-fixer plate-sync SOURCE PLATE` and explain the result.
 
+   Check, then Fix, on one video (name the skill and the path in both prompts):
+
+   > Use the frame-fixer skill to check ~/ff-demo/dropped.mkv
+
+   > Use the frame-fixer skill to fix ~/ff-demo/dropped.mkv
+
+   A bare "now fix it" once made the local model write its own Farneback repair instead of running the tool, so
+   the skill now forbids that, and naming the skill and path keeps it on the single `fix` command. Results always
+   land in `<video>_frame-fixer/`; any other folder means the tool was not used.
+
 The skill only runs the one command and explains the JSON it prints. Local models improvise when given long
 instructions (an early test spent 10 minutes re-checking a restyle by pixels), so all the logic lives in the
 tool and the skill forbids the agent's own analysis.
