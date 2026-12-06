@@ -1,11 +1,16 @@
 ---
 name: frame-fixer
-description: The Frame Fixer (offline-frame-fixer) tool and its local app/UI, installed at ~/offline-frame-fixer. Use when the user says frame fixer, Frame Fixer app, frame-fixer, or asks to repair dropped, frozen or missing frames in a video clip, or check an AI plate (restyle, neural render, AI-generated version of a shot) against its source shot frame by frame and re-sync it. Use when the user mentions dropped frames, stutter, frozen frames, frame drops, an AI plate or restyle that is out of sync, frames that do not match 1:1, or retiming a plate to its source. Do not use for pan judder, color, or judging image quality.
+description: The Frame Fixer (offline-frame-fixer) tool and its local app/UI, installed at ~/offline-frame-fixer. Use when the user says frame fixer, Frame Fixer app, frame-fixer, or asks to repair dropped, frozen or missing frames in a video clip, or says fix it, now fix it, repair it after a frame-fixer check, or check an AI plate (restyle, neural render, AI-generated version of a shot) against its source shot frame by frame and re-sync it. Use when the user mentions dropped frames, stutter, frozen frames, frame drops, an AI plate or restyle that is out of sync, frames that do not match 1:1, or retiming a plate to its source. Do not use for pan judder, color, or judging image quality.
 ---
 
 # Offline frame fixer
 
 ONE command does the whole job. You do not inspect, cut, interpolate or encode anything yourself.
+
+**"Fix it", "now fix it", "repair it" = run the `fix` command below on the same video you checked.**
+Never write your own repair: no Python, no OpenCV, no Farneback, no ffmpeg, no frame dropping or inserting.
+RIFE lives inside the tool. Never test for RIFE, torch or CUDA yourself, never install anything, and never
+say RIFE is unavailable unless the tool's JSON says so in `interpolation`.
 
 ## Two steps: Check, then Fix
 
@@ -25,7 +30,9 @@ Step 2, only when the user asks to fix or repair it (usually after the check):
 - If the user asks to also rebuild skipped frames at jumps, add `--fill-jumps` to the fix.
 - Both steps open the timeline viewer in the browser by themselves. Write nothing anywhere: the tool saves
   next to the video in `<video>_frame-fixer/`.
-- Use the paths exactly as the user gave them. Run the command once, nothing before it.
+- Use the paths exactly as the user gave them. If the user says "fix it" without a path, use the video from the
+  last `check` in this chat. Run the command once, nothing before it and nothing after it.
+- The output folder is always `<video>_frame-fixer/`, made by the tool. Never make another folder (for example `repair/`).
 
 If the user asks for the app or the page instead, run `~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <VIDEO>`
 (add `--source <SOURCE>` if given) and give the `url` it printed.
@@ -43,6 +50,7 @@ Older commands still work if the user names them: `repair <CLIP>`, `plate-sync <
   part of this job.
 - Never overwrite or delete the user's files. The tool writes new files next to them.
 - If the command fails or is not found, STOP. Show the exact command and error. Do not work around it.
+- If `interpolation.backend` is `flow` (RIFE fallback), just report the `notes`. Do not redo the repair another way.
 
 ## Then explain the JSON it printed
 

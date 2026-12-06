@@ -99,10 +99,19 @@ class RifeInterpolator:
         return out[:h, :w].copy()
 
 
+def default_rife_dir() -> str:
+    """~/Practical-RIFE, or next to the repo (sandboxed agents may run with another HOME)."""
+    repo_parent = Path(__file__).resolve().parents[2]
+    for c in (Path.home() / "Practical-RIFE", repo_parent / "Practical-RIFE"):
+        if (c / "train_log").is_dir():
+            return str(c)
+    return str(Path.home() / "Practical-RIFE")
+
+
 def make(backend: str = "auto", rife_dir: str | None = None) -> tuple[object, list[str]]:
     """Return (interpolator, notes). Notes explain any fallback, for the report."""
     notes: list[str] = []
-    rife_dir = rife_dir or os.environ.get("FRAME_FIXER_RIFE_DIR") or str(Path.home() / "Practical-RIFE")
+    rife_dir = rife_dir or os.environ.get("FRAME_FIXER_RIFE_DIR") or default_rife_dir()
     if backend in ("auto", "rife"):
         try:
             return RifeInterpolator(rife_dir), notes
