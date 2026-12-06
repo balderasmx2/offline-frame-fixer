@@ -7,32 +7,30 @@ description: The Frame Fixer (offline-frame-fixer) tool and its local app/UI, in
 
 ONE command does the whole job. You do not inspect, cut, interpolate or encode anything yourself.
 
-## Pick the command
+## Two steps: Check, then Fix
 
-Dropped or frozen frames in ONE clip:
-
-```
-~/offline-frame-fixer/.venv/bin/frame-fixer repair <CLIP>
-```
-
-An AI plate against its SOURCE shot (two files: the original first, the AI plate second):
+Step 1, when the user asks to check, analyse or find bad frames in a video:
 
 ```
-~/offline-frame-fixer/.venv/bin/frame-fixer plate-sync <SOURCE> <PLATE>
+~/offline-frame-fixer/.venv/bin/frame-fixer check <VIDEO>
 ```
 
-If the user asks for the app, the UI, the page or a visual check, open the local UI instead (same paths,
-leave out the ones not given). It returns at once:
+Step 2, only when the user asks to fix or repair it (usually after the check):
 
 ```
-~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <VIDEO>
-~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <PLATE> --source <SOURCE>
+~/offline-frame-fixer/.venv/bin/frame-fixer fix <VIDEO>
 ```
 
-Then give the `url` it printed and say: press Check to find bad frames, Fix to write the synced plate.
-
+- If the user also gives the original camera shot (source) for an AI plate, add `--source <SOURCE>` to both steps.
+- If the user asks to also rebuild skipped frames at jumps, add `--fill-jumps` to the fix.
+- Both steps open the timeline viewer in the browser by themselves. Write nothing anywhere: the tool saves
+  next to the video in `<video>_frame-fixer/`.
 - Use the paths exactly as the user gave them. Run the command once, nothing before it.
-- If the user asks where to save, add `-o <FOLDER>`.
+
+If the user asks for the app or the page instead, run `~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <VIDEO>`
+(add `--source <SOURCE>` if given) and give the `url` it printed.
+
+Older commands still work if the user names them: `repair <CLIP>`, `plate-sync <SOURCE> <PLATE>`.
 
 ## Forbidden
 
@@ -48,13 +46,17 @@ Then give the `url` it printed and say: press Check to find bad frames, Fix to w
 
 ## Then explain the JSON it printed
 
-For `repair`:
+After `check`: quote `verdict`, list the bad frames by timecode, and say the user can now ask to fix it.
+After `fix`: quote `verdict`, list the synthetic frames, and say the viewer shows before and after
+(the After view shows only the fixed video).
+
+For `repair` (and `check`/`fix` on one video):
 1. Quote `verdict` word for word.
 2. List each item in `events` with its `timecode`: `gap` = missing frames inserted, `freeze` = frozen copies replaced, `jump` = flagged only, not repaired.
 3. `synthetic_spans`: say which frames are new (synthetic) and from which `reason`.
 4. `interpolation.detail` (RIFE or the optical-flow fallback) and any `notes`.
 
-For `plate-sync`:
+For `plate-sync` (and `check`/`fix` with `--source`):
 1. `in_sync` (YES or NO) and quote `verdict` word for word.
 2. Each item in `problems`: quote its `text`.
 3. `drift`: where the plate is ahead or behind the source (`offset_frames`).

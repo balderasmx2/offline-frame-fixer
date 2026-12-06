@@ -4,7 +4,15 @@ Find and repair dropped frames, and re-sync AI plates to their source shot, full
 **Dell Pro Precision GB10** driven by **Perplexity Portable Computer** with the local PPLX 27B model.
 No cloud, no upload: the footage never leaves the box.
 
-Two jobs, one command each:
+The everyday flow is two steps on one video:
+
+```bash
+frame-fixer check ~/shots/sh010_restyle.mp4   # 1. find bad frames: report + green/red timeline, no video written
+frame-fixer fix   ~/shots/sh010_restyle.mp4   # 2. rebuild them with RIFE, then before/after in the same viewer
+```
+
+Both save next to the video in `sh010_restyle_frame-fixer/` and open the viewer. Add `--source ~/shots/sh010_src.mov`
+to both to check an AI plate frame by frame against its original. Underneath are two engines:
 
 | Command | What it does |
 |---|---|

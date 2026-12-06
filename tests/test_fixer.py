@@ -159,3 +159,13 @@ def test_single_video_check_finds_skips_and_repeats(demo, tmp_path, capsys):
     assert got == [("jump", 28, 2), ("freeze", [57, 58], 2), ("jump", 73, 1)]
     assert main(["repair", str(demo / "source.mov"), "-o", str(tmp_path / "s"), "--check-only", "--no-viewer"]) == 0
     assert json.loads(capsys.readouterr().out)["events"] == []
+
+
+def test_check_then_fix(demo, tmp_path, capsys):
+    out = tmp_path / "ff"
+    assert main(["check", str(demo / "dropped.mkv"), "-o", str(out), "--no-open", "--interp", "flow"]) == 0
+    r = json.loads(capsys.readouterr().out)
+    assert r["step"] == "check" and "fixed_clip" not in r["outputs"] and Path(r["outputs"]["viewer"]).exists()
+    assert main(["fix", str(demo / "dropped.mkv"), "-o", str(out), "--no-open", "--interp", "flow"]) == 0
+    r = json.loads(capsys.readouterr().out)
+    assert r["step"] == "fix" and r["synthetic_frames"] == 5 and Path(r["outputs"]["fixed_clip"]).exists()

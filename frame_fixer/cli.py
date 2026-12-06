@@ -1,5 +1,7 @@
 """offline-frame-fixer CLI. Every command prints one JSON object on stdout (for the Perplexity skill to read).
 
+    frame-fixer check VIDEO [--source S]    step 1: find bad frames, write nothing but a report and the viewer
+    frame-fixer fix VIDEO [--source S]      step 2: rebuild them, then before/after in the viewer
     frame-fixer repair CLIP                 find dropped frames in one clip and repair them
     frame-fixer plate-sync SOURCE PLATE     check an AI plate frame-by-frame against its source and re-sync it
     frame-fixer doctor                      check ffmpeg, GPU and RIFE on this machine
@@ -303,6 +305,39 @@ def cmd_doctor(args) -> dict:
     return res
 
 
+def _open(path: str) -> bool:
+    import shutil
+    import subprocess
+
+    opener = shutil.which("xdg-open") or shutil.which("open")
+    if not opener:
+        return False
+    try:
+        subprocess.Popen([opener, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+def cmd_check_or_fix(args) -> dict:
+    """Two-step flow on one video. Same output folder for both steps: <video>_frame-fixer/ next to it."""
+    video = Path(args.video).expanduser().resolve()
+    check = args.cmd == "check"
+    out = args.out or str(video.parent / f"{video.stem}_frame-fixer")
+    base = dict(out=out, interp=args.interp, rife_dir=args.rife_dir, codec=args.codec, no_viewer=False,
+                force=False, check_only=check)
+    if args.source:
+        res = cmd_plate_sync(argparse.Namespace(source=args.source, plate=str(video), size=args.size, **base))
+    else:
+        res = cmd_repair(argparse.Namespace(clip=str(video), fill_jumps=args.fill_jumps, **base))
+    res["step"] = "check" if check else "fix"
+    res["next"] = (f"Run: frame-fixer fix {video}" + (f" --source {args.source}" if args.source else "")
+                   if check else "Open outputs.viewer to compare before and after.")
+    viewer = res.get("outputs", {}).get("viewer")
+    res["viewer_opened"] = bool(viewer and not args.no_open and _open(viewer))
+    return res
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="frame-fixer", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -318,6 +353,18 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--force", action="store_true", help="render outputs even if nothing needs fixing")
         p.add_argument("--check-only", action="store_true", help="analyse and report only; write no video")
 
+    for name, hlp in (("check", "step 1: find bad frames in one video (add --source for an AI plate)"),
+                      ("fix", "step 2: rebuild the bad frames and show before/after")):
+        p = sub.add_parser(name, help=hlp)
+        p.add_argument("video")
+        p.add_argument("--source", help="the camera original, to check an AI plate frame by frame against it")
+        p.add_argument("--fill-jumps", action="store_true", help="also rebuild estimated skipped frames at jumps")
+        p.add_argument("--size", choices=["plate", "source"], default="plate")
+        p.add_argument("-o", "--out", help="output folder (default: <video>_frame-fixer next to the video)")
+        p.add_argument("--interp", choices=["auto", "rife", "flow"], default="auto")
+        p.add_argument("--rife-dir")
+        p.add_argument("--codec", choices=["prores", "h264", "ffv1"], default="prores")
+        p.add_argument("--no-open", action="store_true", help="do not open the viewer in the browser")
     p = sub.add_parser("repair", help="find and repair dropped frames in one clip")
     p.add_argument("clip")
     p.add_argument("--fill-jumps", action="store_true",
@@ -343,7 +390,8 @@ def main(argv: list[str] | None = None) -> int:
             from . import ui
             res = ui.launch(args)
         else:
-            res = {"repair": cmd_repair, "plate-sync": cmd_plate_sync, "doctor": cmd_doctor}[args.cmd](args)
+            res = {"repair": cmd_repair, "plate-sync": cmd_plate_sync, "doctor": cmd_doctor,
+                   "check": cmd_check_or_fix, "fix": cmd_check_or_fix}[args.cmd](args)
     except Exception as e:  # noqa: BLE001
         res = {"ok": False, "command": args.cmd, "error": f"{type(e).__name__}: {e}"}
     print(json.dumps(res, indent=2, default=str))
