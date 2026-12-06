@@ -36,6 +36,11 @@ def _runs(positions: list[int]) -> list[tuple[int, int]]:
     return out
 
 
+def _status(entry: dict) -> str:
+    """Per-frame state for the viewer timeline."""
+    return {"copy": "good", "interp": "rebuilt", "hold": "held"}[entry["op"]]
+
+
 def _write_csv(path: Path, rows: list[dict]) -> None:
     keys: list[str] = []
     for r in rows:
@@ -89,8 +94,10 @@ def cmd_repair(args) -> dict:
         result["verdict"] = "No repairable dropped frames found." + (
             " Motion jumps were flagged for review (not repaired)." if result["counts"]["jump"] else "")
     else:
-        result["verdict"] = (f"Repaired {len(syn)} frame(s): {result['counts']['freeze']} frozen repeat(s) replaced, "
-                             f"{result['counts']['gap']} missing frame(s) inserted. Every new frame is listed as synthetic.")
+        result["verdict"] = ((f"Found {len(syn)} frame(s) to repair: {result['counts']['freeze']} frozen repeat(s), "
+                              f"{result['counts']['gap']} missing frame(s). Run Fix to rebuild them.") if args.check_only else
+                             (f"Repaired {len(syn)} frame(s): {result['counts']['freeze']} frozen repeat(s) replaced, "
+                              f"{result['counts']['gap']} missing frame(s) inserted. Every new frame is listed as synthetic."))
     rows = []
     out_clock = Clock(fps, info["timecode"])
     for a, b in _runs(syn):
@@ -99,27 +106,29 @@ def cmd_repair(args) -> dict:
                      "tc_out": out_clock.tc(b), "reason": e.get("why", ""), "method": "interpolated" if e["op"] == "interp" else "held",
                      "between_input_frames": f"{e.get('a', e.get('src'))}-{e.get('b', e.get('src'))}"})
     result["synthetic_spans"] = rows
+    tracks = {"original": clip}
     if (syn or args.force) and not args.check_only:
         ext = ".mov" if args.codec == "prores" else (".mkv" if args.codec == "ffv1" else ".mp4")
         fixed = out / f"{clip.stem}_fixed{ext}"
         result["interpolation"] = _render(plan, clip, info, fps, info["timecode"], fixed, args)
         result["outputs"]["fixed_clip"] = str(fixed)
-        if not args.no_viewer:
-            positions = [{"original": e["orig"], "fixed": p, "tc": out_clock.tc(p),
-                          "synthetic": e["op"] != "copy", "note": e.get("why", "")} for p, e in enumerate(plan)]
-            first_pos = {}
-            for p, e in enumerate(plan):
-                first_pos.setdefault(e["orig"], p)
-            flags = [{"pos": a, "len": b - a + 1, "kind": plan[a].get("why", "synthetic"),
-                      "label": f"{b - a + 1} synthetic frame(s): {plan[a].get('why', '')}"} for a, b in _runs(syn)]
-            flags += [{"pos": first_pos.get(e["at_frame"], 0), "len": 1, "kind": "jump",
-                       "label": f"motion jump, ~{e['estimated_missing']} frame(s) may be lost (not repaired)"}
-                      for e in events if e["type"] == "jump"]
-            flags.sort(key=lambda f: f["pos"])
-            page = compare.build(out, f"Dropped-frame repair · {clip.name}", float(fps),
-                                 {"original": clip, "fixed": fixed}, positions, flags,
-                                 summary=[result["verdict"]])
-            result["outputs"]["viewer"] = str(page)
+        tracks["fixed"] = fixed
+    if not args.no_viewer:
+        positions = []
+        for p, e in enumerate(plan):
+            d = {"original": e["orig"], "tc": out_clock.tc(p), "status": _status(e), "why": e.get("why", "")}
+            if "fixed" in tracks:
+                d["fixed"] = p
+            positions.append(d)
+        first_pos: dict[int, int] = {}
+        for p, e in enumerate(plan):
+            first_pos.setdefault(e["orig"], p)
+        marks = [{"pos": first_pos.get(e["at_frame"], 0), "kind": "jump",
+                  "label": f"motion jump, ~{e['estimated_missing']} frame(s) may be lost (flagged, not repaired)"}
+                 for e in events if e["type"] == "jump"]
+        page = compare.build(out, clip.name, float(fps), tracks, positions, marks,
+                             summary=[result["verdict"]], mode="repair", before="original")
+        result["outputs"]["viewer"] = str(page)
     rep = out / "report.json"
     rep.write_text(json.dumps(result, indent=2, default=str))
     _write_csv(out / "synthetic_frames.csv", rows)
@@ -199,8 +208,10 @@ def cmd_plate_sync(args) -> dict:
                              f"{result['match_score_median']}). Nothing to fix.")
     else:
         result["verdict"] = (f"Plate is NOT 1:1: {counts['missing'] + counts['missing_head'] + counts['missing_tail']} "
-                             f"source frame(s) missing, {counts['duplicate']} extra duplicate plate frame(s). Fixed plate has {len(plan)} "
-                             f"frames, 1:1 with the source; {len(syn)} are synthetic.")
+                             f"source frame(s) missing, {counts['duplicate']} extra duplicate plate frame(s). "
+                             + (f"Fix will write {len(plan)} frames, 1:1 with the source; {len(syn)} synthetic."
+                                if args.check_only else
+                                f"Fixed plate has {len(plan)} frames, 1:1 with the source; {len(syn)} are synthetic."))
     rows = []
     for a, b in _runs(syn):
         e = plan[a]
@@ -215,30 +226,25 @@ def cmd_plate_sync(args) -> dict:
         size = si if args.size == "source" else pi
         result["interpolation"] = _render(plan, plate, size, fps, si["timecode"], fixed, args)
         result["outputs"]["fixed_plate"] = str(fixed)
-    if not args.no_viewer and not args.check_only:
+    if not args.no_viewer:
         tracks = {"source": src, "plate": plate}
         if "fixed_plate" in result["outputs"]:
             tracks["fixed"] = result["outputs"]["fixed_plate"]
         positions = []
         for j in range(S):
-            d = {"source": j, "plate": min(j, P - 1), "edges": j, "tc": clock.tc(j)}
+            d = {"source": j, "plate": min(j, P - 1), "edges": j, "tc": clock.tc(j), "status": _status(plan[j]),
+                 "why": plan[j].get("why", "")}
             if "fixed" in tracks:
-                d.update(fixed=j, synthetic=plan[j]["op"] != "copy", note=plan[j].get("why", ""))
+                d["fixed"] = j
             positions.append(d)
-        flags = []
-        for e in problems:
-            if e["type"].startswith("missing"):
-                a, b = e["source_frames"]
-                flags.append({"pos": a, "len": b - a + 1, "kind": "missing", "label": e["text"]})
-            elif e["type"] == "duplicate":
-                flags.append({"pos": min(e["plate_frame"], S - 1), "len": e["count"], "kind": "duplicate",
-                              "label": e["text"] + " (position in the plate as delivered)"})
-            else:
-                flags.append({"pos": min(e["plate_frames"][0], S - 1), "len": e["count"], "kind": "weak_match",
-                              "label": e["text"]})
-        flags.sort(key=lambda f: f["pos"])
-        page = compare.build(out, f"AI plate sync · {plate.name} vs {src.name}", float(fps), tracks, positions,
-                             flags, edges_from=src, summary=[result["verdict"]])
+        for i, sc in enumerate(res.score):
+            if any(e["type"] == "weak_match" and e["plate_frames"][0] <= i <= e["plate_frames"][1] for e in problems):
+                if positions[res.mapping[i]]["status"] == "good":
+                    positions[res.mapping[i]]["status"] = "weak"
+        marks = [{"pos": e["source_frame"], "kind": "duplicate", "label": e["text"], "count": e["count"]}
+                 for e in problems if e["type"] == "duplicate"]
+        page = compare.build(out, f"{plate.name} vs {src.name}", float(fps), tracks, positions, marks,
+                             edges_from=src, summary=[result["verdict"]], mode="plate", before="plate")
         result["outputs"]["viewer"] = str(page)
     mrows = [{"plate_frame": i, "source_frame": j, "source_tc": clock.tc(j), "match": round(res.score[i], 4),
               "step": (j - res.mapping[i - 1]) if i else "", } for i, j in enumerate(res.mapping)]
