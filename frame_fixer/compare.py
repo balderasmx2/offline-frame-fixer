@@ -38,15 +38,21 @@ def _edges(video: str | Path, out_dir: Path) -> None:
 
 
 def build(out_dir: Path, title: str, fps: float, tracks: dict[str, str | Path], positions: list[dict],
-          flags: list[dict], edges_from: str | Path | None = None, summary: list[str] | None = None) -> Path:
+          marks: list[dict], edges_from: str | Path | None = None, summary: list[str] | None = None,
+          mode: str = "plate", before: str = "plate") -> Path:
     """tracks: name -> video; positions[p][name] = frame index of that track shown at timeline position p."""
     view = out_dir / "viewer"
+    for old in ("fixed",):  # a Check after a Fix must not show stale repaired frames
+        if old not in tracks and (view / old).exists():
+            import shutil
+            shutil.rmtree(view / old)
     counts = {name: _jpegs(path, view / name) for name, path in tracks.items()}
     if edges_from:
         _edges(edges_from, view / "edges")
         counts["edges"] = len(list((view / "edges").glob("*.png")))
     data = {"title": title, "fps": fps, "tracks": list(tracks), "counts": counts, "positions": positions,
-            "flags": flags, "edges": bool(edges_from), "summary": summary or []}
+            "marks": marks, "edges": bool(edges_from), "summary": summary or [], "mode": mode, "before": before,
+            "fixed": "fixed" in tracks}
     (view / "data.js").write_text("window.FF_DATA = " + json.dumps(data) + ";\n")
     page = view / "index.html"
     page.write_text((Path(__file__).parent / "viewer.html").read_text())

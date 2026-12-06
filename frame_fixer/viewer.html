@@ -1,90 +1,184 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>offline-frame-fixer viewer</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frame Fixer review</title>
 <style>
-:root{--bg:#111316;--panel:#1b1e23;--line:#2c3038;--txt:#e6e8eb;--dim:#8b93a1;--accent:#4fb3ff;--bad:#ff6b5e;--syn:#ffc24a}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,sans-serif}
-header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
-h1{font-size:16px;margin:0}#sum{color:var(--dim);font-size:13px}
-main{padding:14px 18px;display:grid;gap:12px}
-.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-select,button{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 9px;font:inherit}
-button.on{border-color:var(--accent);color:var(--accent)}
-#stage{position:relative;max-width:1200px;width:100%;user-select:none;cursor:ew-resize;background:#000}
-#stage canvas{width:100%;display:block}
-.lab{position:absolute;top:8px;padding:2px 8px;background:#000a;border-radius:4px;font-size:12px}
-#labA{left:8px}#labB{right:8px}
-#syn{position:absolute;bottom:8px;left:8px;padding:3px 8px;border-radius:4px;background:var(--syn);color:#000;font-weight:600;display:none}
-#tl{position:relative;height:34px;max-width:1200px;background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer}
-#tl .m{position:absolute;top:4px;bottom:4px;min-width:2px;border-radius:1px}
-#tl #ph{position:absolute;top:0;bottom:0;width:2px;background:#fff}
-#info{font-variant-numeric:tabular-nums;color:var(--dim)}
-#list{max-width:1200px;border-collapse:collapse;font-size:13px}#list td,#list th{padding:3px 10px;border-bottom:1px solid var(--line);text-align:left}
-#list tr{cursor:pointer}#list tr:hover{background:var(--panel)}
-.k{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+/* VOICE: an editor's review bay, quiet and exact
+   IDEA: a QC timeline under a monitor, every frame a cell, green passes, red gets rebuilt
+   PICTURE: the frame itself, large, with the frame strip directly under it
+   COLOUR/TYPE: near-black bay, green #2fbf71 / red #ff4d4f / amber #ffb020, Inter + JetBrains Mono for timecode
+   LAYOUT: summary row, monitor, strip, transport, then the review list of bad spans */
+:root{--bg:#0c0d10;--panel:#15171c;--line:#262a32;--ink:#e9ebee;--dim:#8b929e;--good:#2fbf71;--bad:#ff4d4f;--held:#ffb020;--weak:#7d8590;--dup:#b388ff;--jump:#ff8a3d;--accent:#5ab4ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:16px clamp(12px,2vw,24px) 40px;display:grid;gap:12px}
+.top{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
+h1{font-size:15px;font-weight:600;margin:0;color:var(--dim)}
+.big{display:flex;gap:22px;flex-wrap:wrap;align-items:baseline}
+.stat b{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin-right:6px}
+.stat span{color:var(--dim)}
+.g b{color:var(--good)}.r b{color:var(--bad)}.d b{color:var(--dup)}.j b{color:var(--jump)}
+.verdict{color:var(--dim);font-size:13px}
+.monitor{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;cursor:ew-resize}
+.monitor canvas{position:absolute;inset:0;width:100%;height:100%}
+.lab{position:absolute;top:10px;padding:3px 9px;border-radius:5px;background:#000b;font-size:12px;pointer-events:none}
+#labA{left:10px}#labB{right:10px}
+#badge{position:absolute;left:10px;bottom:10px;padding:4px 10px;border-radius:5px;font-weight:700;font-size:12px;letter-spacing:.02em;display:none}
+.strip{position:relative;height:54px}
+#strip{width:100%;height:100%;display:block;cursor:pointer;border-radius:6px}
+#tip{position:absolute;bottom:60px;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-size:12px;white-space:nowrap;pointer-events:none;display:none}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;min-height:40px}
+button:hover{border-color:#3a404b}button.on{border-color:var(--accent);color:var(--accent)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px;margin:0}.seg button:last-child{border-radius:0 8px 8px 0}
+#tc{font:600 20px/1 "JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;padding:0 6px}
+#fr{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.sp{flex:1}
+.toggle{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;padding:8px 12px;border:1px solid var(--line);border-radius:8px;min-height:40px}
+.toggle.on{border-color:var(--bad);color:#ffb3b4}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.k{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+h2{font-size:14px;margin:10px 0 0;color:var(--dim);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer;display:grid;gap:6px}
+.card:hover,.card.cur{border-color:var(--bad)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:4px}.pair img{width:100%;border-radius:4px;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+.pair small{font-size:11px;color:var(--dim)}
+.card .t{font:600 13px "JetBrains Mono",ui-monospace,monospace}.card .w{font-size:12px;color:var(--dim)}
+.empty{color:var(--dim);padding:10px 0}
+@media(max-width:700px){.stat b{font-size:24px}#tc{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><h1 id="title"></h1><span id="sum"></span></header>
-<main>
-<div class="bar">
- <label>Left <select id="selA"></select></label>
- <label>Right <select id="selB"></select></label>
- <button id="mWipe" class="on">Wipe</button><button id="mDiff">Difference</button><button id="mBlend">50/50</button>
- <button id="bEdges">Source edges</button>
- <span style="flex:1"></span>
- <button id="prev">◀ frame</button><button id="play">Play</button><button id="next">frame ▶</button>
- <button id="pflag">◀ flag</button><button id="nflag">flag ▶</button>
+<div class="wrap">
+ <div class="top"><div><h1 id="title"></h1><div class="big" id="stats"></div></div></div>
+ <div class="verdict" id="verdict"></div>
+ <div class="monitor" id="mon"><canvas id="cv"></canvas><span class="lab" id="labA"></span><span class="lab" id="labB"></span><span id="badge"></span></div>
+ <div class="strip"><canvas id="strip"></canvas><div id="tip"></div></div>
+ <div class="bar">
+  <button id="pb" title="Previous bad frame (Shift+←)">⏮ bad</button>
+  <button id="pf" title="Previous frame (←)">◀</button>
+  <button id="play" title="Play (space)">▶ Play</button>
+  <button id="nf" title="Next frame (→)">▶</button>
+  <button id="nb" title="Next bad frame (Shift+→)">bad ⏭</button>
+  <span id="tc"></span><span id="fr"></span>
+  <span class="sp"></span>
+  <label class="toggle" id="onlyBad"><input type="checkbox" id="ob" style="accent-color:var(--bad)"> Bad frames only</label>
+ </div>
+ <div class="bar">
+  <div class="seg" id="views"></div>
+  <button id="bEdges">Source edges</button>
+  <span class="sp"></span>
+  <label style="font-size:13px;color:var(--dim)">Left <select id="selA"></select></label>
+  <label style="font-size:13px;color:var(--dim)">Right <select id="selB"></select></label>
+ </div>
+ <div class="legend" id="legend"></div>
+ <h2 id="revTitle"></h2>
+ <div class="cards" id="cards"></div>
 </div>
-<div id="stage"><canvas id="cv"></canvas><span class="lab" id="labA"></span><span class="lab" id="labB"></span><span id="syn">SYNTHETIC</span></div>
-<div id="tl"><div id="ph"></div></div>
-<div id="info"></div>
-<table id="list"><thead><tr><th>Frame</th><th>Timecode</th><th>What</th></tr></thead><tbody></tbody></table>
-</main>
 <script src="data.js"></script>
 <script>
-const D=window.FF_DATA,N=D.positions.length,cv=document.getElementById('cv'),cx=cv.getContext('2d');
-const COL={synthetic:'#ffc24a',missing:'#ff6b5e',duplicate:'#c58bff',weak_match:'#8b93a1',jump:'#ff9d5e',freeze:'#ffc24a',gap:'#ff6b5e'};
-let pos=0,split=.5,mode='wipe',edges=false,playing=null;const cache={};
-function img(track,idx){const k=track+'/'+idx;if(!cache[k]){const i=new Image();i.src=track+'/'+String(idx).padStart(6,'0')+(track==='edges'?'.png':'.jpg');i.onload=draw;cache[k]=i}return cache[k]}
-function idx(track,p){const v=D.positions[p][track];return Math.max(0,Math.min(v,(D.counts[track]||1)-1))}
-const selA=document.getElementById('selA'),selB=document.getElementById('selB');
-D.tracks.forEach(t=>{selA.add(new Option(t,t));selB.add(new Option(t,t))});
-selA.value=D.tracks[0];selB.value=D.tracks[D.tracks.length-1];
-document.getElementById('title').textContent=D.title;document.getElementById('sum').textContent=D.summary.join(' · ');
-if(!D.edges)document.getElementById('bEdges').style.display='none';
-function draw(){const A=img(selA.value,idx(selA.value,pos)),B=img(selB.value,idx(selB.value,pos));
- if(!A.complete||!B.complete||!A.naturalWidth)return;
- cv.width=A.naturalWidth;cv.height=A.naturalHeight;const W=cv.width,H=cv.height;
- cx.globalCompositeOperation='source-over';cx.globalAlpha=1;cx.drawImage(A,0,0,W,H);
- if(mode==='wipe'){cx.save();cx.beginPath();cx.rect(W*split,0,W,H);cx.clip();cx.drawImage(B,0,0,W,H);cx.restore();
-  cx.fillStyle='#fff';cx.fillRect(W*split-1,0,2,H)}
- else if(mode==='diff'){cx.globalCompositeOperation='difference';cx.drawImage(B,0,0,W,H)}
- else{cx.globalAlpha=.5;cx.drawImage(B,0,0,W,H)}
- cx.globalCompositeOperation='source-over';cx.globalAlpha=1;
- if(edges){const E=img('edges',idx('edges',pos));if(E.complete&&E.naturalWidth)cx.drawImage(E,0,0,W,H)}
- const P=D.positions[pos];document.getElementById('labA').textContent=selA.value+' #'+idx(selA.value,pos);
- document.getElementById('labB').textContent=selB.value+' #'+idx(selB.value,pos);
- document.getElementById('syn').style.display=P.synthetic&&(selA.value==='fixed'||selB.value==='fixed')?'block':'none';
- document.getElementById('ph').style.left=(pos/(Math.max(1,N-1))*100)+'%';
- document.getElementById('info').textContent=`position ${pos+1}/${N} · ${P.tc||''} ${P.note?'· '+P.note:''}`;
- for(let k=1;k<4&&pos+k<N;k++){img(selA.value,idx(selA.value,pos+k));img(selB.value,idx(selB.value,pos+k))}}
+{
+const D=window.FF_DATA,P=D.positions,N=P.length,$=id=>document.getElementById(id);
+const COL={good:'#2fbf71',rebuilt:'#ff4d4f',held:'#ffb020',weak:'#7d8590'};
+const fixed=D.fixed,before=D.before,ref=D.mode==='plate'?'source':null;
+const NAME={source:'Source',plate:'Plate as delivered',original:'Original',fixed:'Fixed'};
+let pos=0,split=.5,view='wipe',edges=false,timer=null,onlyBad=false;
+const A=()=>$('selA').value,B=()=>$('selB').value,cache={};
+const bad=[...Array(N).keys()].filter(i=>P[i].status!=='good');
+const spans=[];bad.forEach(i=>{const s=spans[spans.length-1];if(s&&i===s.b+1&&P[i].status===P[s.a].status)s.b=i;else spans.push({a:i,b:i})});
+function img(t,i){const k=t+i;if(!cache[k]){const im=new Image();im.onload=()=>draw();im.src=t+'/'+String(i).padStart(6,'0')+(t==='edges'?'.png':'.jpg');cache[k]=im}return cache[k]}
+function idx(t,p){const v=P[p][t];return Math.max(0,Math.min(v??0,(D.counts[t]||1)-1))}
+
+// header
+$('title').textContent=D.title;$('verdict').textContent=D.summary.join(' ');
+const nGood=N-bad.length,nRe=bad.filter(i=>P[i].status==='rebuilt'||P[i].status==='held').length,nWeak=bad.filter(i=>P[i].status==='weak').length;
+const dup=D.marks.filter(m=>m.kind==='duplicate').reduce((n,m)=>n+(m.count||1),0),jmp=D.marks.filter(m=>m.kind==='jump').length;
+$('stats').innerHTML=[`<span class="stat g"><b>${nGood}</b><span>good frames</span></span>`,
+ `<span class="stat r"><b>${nRe}</b><span>${fixed?'repaired by Fix':'to repair with Fix'}</span></span>`,
+ dup?`<span class="stat d"><b>${dup}</b><span>duplicate${dup>1?'s':''} ${fixed?'removed':'to remove'}</span></span>`:'',
+ nWeak?`<span class="stat"><b style="color:var(--weak)">${nWeak}</b><span>weak match</span></span>`:'',
+ jmp?`<span class="stat j"><b>${jmp}</b><span>jump${jmp>1?'s':''} flagged</span></span>`:''].join('');
+$('legend').innerHTML=[['good','Good, untouched'],['rebuilt',fixed?'Rebuilt (synthetic)':'Will be rebuilt'],['held','Held (no frame to interpolate from)'],['weak','Weak match, review']]
+ .filter(([k])=>k==='good'||P.some(p=>p.status===k)).map(([k,l])=>`<span><span class="k" style="background:${COL[k]}"></span>${l}</span>`).join('')+
+ (dup?'<span><span class="k" style="background:var(--dup)"></span>Duplicate removed here</span>':'')+(jmp?'<span><span class="k" style="background:var(--jump)"></span>Motion jump (flag only)</span>':'');
+
+// tracks and views
+D.tracks.forEach(t=>{$('selA').add(new Option(NAME[t]||t,t));$('selB').add(new Option(NAME[t]||t,t))});
+$('selA').value=before;$('selB').value=fixed?'fixed':(ref||before);
+const VIEWS=[['before','Before'],['after','After'],['wipe','Wipe'],['side','Side by side'],['diff','Difference']];
+$('views').innerHTML=VIEWS.map(([k,l])=>`<button data-v="${k}">${l}</button>`).join('');
+$('views').onclick=e=>{const v=e.target.dataset.v;if(v){view=v;sync();draw()}};
+function sync(){$('mon').style.aspectRatio=view==='side'?'32/9':'16/9';document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));$('mon').style.cursor=view==='wipe'?'ew-resize':'default'}
+if(!D.edges)$('bEdges').style.display='none';
+$('bEdges').onclick=()=>{edges=!edges;$('bEdges').classList.toggle('on',edges);draw()};
+$('selA').onchange=$('selB').onchange=()=>draw();
+
+// monitor
+const cv=$('cv'),cx=cv.getContext('2d');
+function fit(im,x,y,w,h){const r=Math.min(w/im.naturalWidth,h/im.naturalHeight),iw=im.naturalWidth*r,ih=im.naturalHeight*r;cx.drawImage(im,x+(w-iw)/2,y+(h-ih)/2,iw,ih)}
+function draw(){const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;const W=cv.width,H=cv.height;
+ const a=img(A(),idx(A(),pos)),b=img(B(),idx(B(),pos));cx.fillStyle='#000';cx.fillRect(0,0,W,H);
+ const ok=x=>x.complete&&x.naturalWidth;let la=NAME[A()],lb=NAME[B()];
+ if(view==='before'){if(ok(a))fit(a,0,0,W,H);lb=''}
+ else if(view==='after'){if(ok(b))fit(b,0,0,W,H);la='';}
+ else if(view==='side'){if(ok(a))fit(a,0,0,W/2-2,H);if(ok(b))fit(b,W/2+2,0,W/2-2,H)}
+ else if(view==='diff'){if(ok(a))fit(a,0,0,W,H);cx.globalCompositeOperation='difference';if(ok(b))fit(b,0,0,W,H);cx.globalCompositeOperation='source-over'}
+ else{if(ok(a))fit(a,0,0,W,H);cx.save();cx.beginPath();cx.rect(W*split,0,W,H);cx.clip();if(ok(b))fit(b,0,0,W,H);cx.restore();cx.fillStyle='#fff';cx.fillRect(W*split-1,0,2,H)}
+ if(edges&&D.edges){const e=img('edges',idx('edges',pos));if(ok(e)){if(view==='side'){fit(e,0,0,W/2-2,H);fit(e,W/2+2,0,W/2-2,H)}else fit(e,0,0,W,H)}}
+ $('labA').textContent=la?`${la} #${idx(A(),pos)}`:'';$('labA').style.display=la?'':'none';
+ $('labB').textContent=lb?`${lb} #${idx(B(),pos)}`:'';$('labB').style.display=lb?'':'none';
+ const st=P[pos].status,bd=$('badge'),showsFixed=(A()==='fixed'&&view!=='after')||(B()==='fixed'&&view!=='before');
+ if(st!=='good'){bd.style.display='block';bd.style.background=COL[st];bd.style.color='#000';
+  bd.textContent=st==='weak'?'WEAK MATCH':(fixed&&showsFixed?(st==='held'?'HELD FRAME':'REBUILT FRAME'):'BAD FRAME')+(P[pos].why?' · '+P[pos].why:'')}else bd.style.display='none';
+ $('tc').textContent=P[pos].tc||'';$('fr').textContent=`frame ${pos} / ${N-1}`;
+ drawStrip();for(let k=1;k<4&&pos+k<N;k++){img(A(),idx(A(),pos+k));img(B(),idx(B(),pos+k))}
+ document.querySelectorAll('.card').forEach(c=>c.classList.toggle('cur',+c.dataset.a<=pos&&pos<=+c.dataset.b))}
+$('mon').addEventListener('pointermove',e=>{if(view!=='wipe')return;const r=$('mon').getBoundingClientRect();split=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));draw()});
+
+// frame strip: one cell per frame
+const sc=$('strip'),sx=sc.getContext('2d');
+function drawStrip(){const r=sc.getBoundingClientRect(),dpr=devicePixelRatio||1;sc.width=r.width*dpr;sc.height=r.height*dpr;
+ const W=sc.width,H=sc.height,top=14*dpr,cw=W/N,gap=cw>4*dpr?Math.max(1,dpr):0;sx.clearRect(0,0,W,H);
+ for(let i=0;i<N;i++){const s=P[i].status;sx.globalAlpha=onlyBad&&s==='good'?.18:1;sx.fillStyle=COL[s];sx.fillRect(i*cw,top,Math.max(1,cw-gap),H-top)}
+ sx.globalAlpha=1;
+ D.marks.forEach(m=>{const x=(m.pos+.5)*cw;sx.fillStyle=m.kind==='duplicate'?'#b388ff':'#ff8a3d';sx.beginPath();sx.moveTo(x-5*dpr,0);sx.lineTo(x+5*dpr,0);sx.lineTo(x,10*dpr);sx.fill()});
+ sx.strokeStyle='#fff';sx.lineWidth=2*dpr;sx.strokeRect(pos*cw+dpr,top+dpr,Math.max(2*dpr,cw-2*dpr),H-top-2*dpr)}
+const at=e=>{const r=sc.getBoundingClientRect();return Math.max(0,Math.min(N-1,Math.floor((e.clientX-r.left)/r.width*N)))};
+sc.addEventListener('click',e=>go(at(e)));
+sc.addEventListener('pointermove',e=>{const i=at(e),t=$('tip'),r=sc.getBoundingClientRect();const m=D.marks.find(m=>m.pos===i);
+ t.style.display='block';t.style.left=Math.min(r.width-80,Math.max(80,e.clientX-r.left))+'px';
+ t.textContent=`${P[i].tc} · frame ${i} · ${P[i].status==='good'?'good':P[i].status+(P[i].why?' ('+P[i].why+')':'')}${m?' · '+m.label:''}`});
+sc.addEventListener('pointerleave',()=>$('tip').style.display='none');
+
+// transport
 function go(p){pos=Math.max(0,Math.min(N-1,p));draw()}
-const stage=document.getElementById('stage');
-stage.addEventListener('mousemove',e=>{if(mode!=='wipe')return;const r=stage.getBoundingClientRect();split=(e.clientX-r.left)/r.width;draw()});
-const tl=document.getElementById('tl');
-D.flags.forEach(f=>{const m=document.createElement('div');m.className='m';m.title=f.label;
- m.style.left=(f.pos/Math.max(1,N-1)*100)+'%';m.style.width=Math.max(.2,(f.len||1)/N*100)+'%';m.style.background=COL[f.kind]||'#fff';tl.appendChild(m)});
-tl.addEventListener('click',e=>{const r=tl.getBoundingClientRect();go(Math.round((e.clientX-r.left)/r.width*(N-1)))});
-const tb=document.querySelector('#list tbody');
-D.flags.forEach(f=>{const tr=document.createElement('tr');tr.innerHTML=`<td><span class="k" style="background:${COL[f.kind]||'#fff'}"></span>${f.pos}</td><td>${D.positions[f.pos].tc||''}</td><td>${f.label}</td>`;tr.onclick=()=>go(f.pos);tb.appendChild(tr)});
-function setMode(m){mode=m;['mWipe','mDiff','mBlend'].forEach(id=>document.getElementById(id).classList.toggle('on',id==={wipe:'mWipe',diff:'mDiff',blend:'mBlend'}[m]));draw()}
-document.getElementById('mWipe').onclick=()=>setMode('wipe');document.getElementById('mDiff').onclick=()=>setMode('diff');document.getElementById('mBlend').onclick=()=>setMode('blend');
-document.getElementById('bEdges').onclick=e=>{edges=!edges;e.target.classList.toggle('on',edges);draw()};
-selA.onchange=selB.onchange=draw;
-document.getElementById('prev').onclick=()=>go(pos-1);document.getElementById('next').onclick=()=>go(pos+1);
-const fpos=D.flags.map(f=>f.pos).sort((a,b)=>a-b);
-document.getElementById('nflag').onclick=()=>{const n=fpos.find(p=>p>pos);if(n!==undefined)go(n)};
-document.getElementById('pflag').onclick=()=>{const n=[...fpos].reverse().find(p=>p<pos);if(n!==undefined)go(n)};
-document.getElementById('play').onclick=e=>{if(playing){clearInterval(playing);playing=null;e.target.textContent='Play';return}
- e.target.textContent='Pause';playing=setInterval(()=>go(pos+1>=N?0:pos+1),1000/D.fps)};
-document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')go(pos-1);if(e.key==='ArrowRight')go(pos+1);if(e.key===' '){e.preventDefault();document.getElementById('play').click()}});
-draw();
+const nextBad=d=>{const l=d>0?bad.find(i=>i>pos):[...bad].reverse().find(i=>i<pos);if(l!==undefined)go(l)};
+function step(d){if(onlyBad){const l=d>0?bad.find(i=>i>pos):[...bad].reverse().find(i=>i<pos);go(l??(d>0?bad[0]:bad[bad.length-1])??pos)}else go(pos+d)}
+$('pf').onclick=()=>step(-1);$('nf').onclick=()=>step(1);$('pb').onclick=()=>nextBad(-1);$('nb').onclick=()=>nextBad(1);
+function play(){if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ Play';return}
+ $('play').textContent='❚❚ Pause';timer=setInterval(()=>{if(onlyBad)step(1);else go(pos+1>=N?0:pos+1)},onlyBad?600:1000/D.fps)}
+$('play').onclick=play;
+$('ob').onchange=e=>{onlyBad=e.target.checked;$('onlyBad').classList.toggle('on',onlyBad);
+ if(onlyBad){if(!single)view='side';if(P[pos].status==='good'&&bad.length)go(bad[0]);sync()}draw()};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;
+ if(e.key==='ArrowLeft'){e.preventDefault();e.shiftKey?nextBad(-1):step(-1)}
+ if(e.key==='ArrowRight'){e.preventDefault();e.shiftKey?nextBad(1):step(1)}
+ if(e.key===' '){e.preventDefault();play()}});
+
+// review list: one card per bad span, before and after
+const afterT=fixed?'fixed':(ref||before);
+$('revTitle').textContent=spans.length?`${spans.length} span${spans.length>1?'s':''} to review`:'';
+$('cards').innerHTML=spans.length?spans.map(s=>{const p=s.a,st=P[p].status;
+ const src=(t)=>`${t}/${String(idx(t,p)).padStart(6,'0')}.jpg`;
+ return `<div class="card" data-a="${s.a}" data-b="${s.b}"><div class="pair"><div><img loading="lazy" src="${src(before)}" alt=""><small>${NAME[before]}</small></div>
+ ${afterT===before?'':`<div><img loading="lazy" src="${src(afterT)}" alt=""><small>${NAME[afterT]}</small></div>`}</div>
+ <div><span class="t" style="color:${COL[st]}">${P[s.a].tc}${s.b>s.a?' – '+P[s.b].tc:''}</span></div>
+ <div class="w">${s.b-s.a+1} frame${s.b>s.a?'s':''} · ${st==='weak'?'weak structure match':(P[p].why||st)}</div></div>`}).join(''):'<div class="empty">Every frame is good. Nothing to fix.</div>';
+$('cards').onclick=e=>{const c=e.target.closest('.card');if(c){go(+c.dataset.a);$('mon').scrollIntoView({behavior:'smooth',block:'nearest'})}};
+
+const single=$('selA').value===$('selB').value;
+if(single){document.querySelectorAll('#views button').forEach(b=>{if(b.dataset.v!=='before')b.style.display='none'});$('selB').parentElement.style.display='none'}
+new ResizeObserver(()=>draw()).observe($('mon'));
+view=single?'before':'wipe';sync();go(bad.length?bad[0]:0);
+}
 </script></body></html>

@@ -27,7 +27,7 @@ button:disabled{opacity:.45;cursor:default}button.primary{background:var(--accen
 #tl .m{position:absolute;top:4px;bottom:4px;min-width:3px;border-radius:2px}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--dim);font-weight:500}
 .k{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
-iframe{width:100%;height:1080px;border:1px solid var(--line);border-radius:12px;background:#111316}
+iframe{width:100%;height:1250px;border:1px solid var(--line);border-radius:12px;background:#111316}
 dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:12px;width:min(640px,92vw);padding:0}
 dialog::backdrop{background:#000a}#bpath{padding:10px 14px;border-bottom:1px solid var(--line);font:12px ui-monospace,monospace;color:var(--dim);word-break:break-all}
 #blist{max-height:60vh;overflow:auto}#blist div{padding:7px 14px;cursor:pointer;border-bottom:1px solid #20242b}#blist div:hover{background:var(--panel2)}
@@ -50,19 +50,14 @@ dialog::backdrop{background:#000a}#bpath{padding:10px 14px;border-bottom:1px sol
 </div>
 
 <div class="actions">
- <button id="check">Check</button><button id="fix" class="primary">Fix</button>
+ <button id="check" title="Find bad frames, no video written">Check</button><button id="fix" class="primary" title="Rebuild bad frames with RIFE and write the fixed video">Fix</button>
  <label class="small" id="sizeWrap">Fixed plate size <select id="size"><option value="plate">keep plate</option><option value="source">match source</option></select></label>
  <span id="status"></span>
 </div>
 
-<div class="card" id="result" style="display:none">
- <div class="verdict" id="verdict"></div>
- <div class="chips" id="chips"></div>
- <div id="tl"></div>
- <table id="ptable"><thead><tr><th>Timecode</th><th>What</th></tr></thead><tbody></tbody></table>
- <div class="small" id="foot"></div>
-</div>
-<iframe id="viewer" style="display:none"></iframe>
+<div class="small" id="err" style="color:#ff6b5e"></div>
+<iframe id="viewer" style="display:none" title="Review"></iframe>
+<div class="small" id="foot"></div>
 </main>
 
 <dialog id="browser"><div id="bpath"></div><div id="blist"></div>
@@ -79,7 +74,7 @@ if(q.get('clip')&&!q.get('source'))setMode('repair');
 function setMode(m){mode=m;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.mode===m));
  const rep=m==='repair';document.querySelector('[data-key=source]').style.display=rep?'none':'';
  document.querySelector('[data-key=plate]').style.display=rep?'none':'';document.querySelector('[data-key=clip]').style.display=rep?'':'none';
- $('inputs').classList.toggle('one',rep);$('sizeWrap').style.display=rep?'none':'';$('result').style.display='none';$('viewer').style.display='none'}
+ $('inputs').classList.toggle('one',rep);$('sizeWrap').style.display=rep?'none':'';$('viewer').style.display='none'}
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>!busy&&setMode(t.dataset.mode));
 
 // file browser (server side, so paths are real paths on this machine)
@@ -112,25 +107,9 @@ async function run(checkOnly){if(busy)return;busy=true;$('check').disabled=$('fi
   const res=s.result;$('status').textContent=`Done in ${(s.finished-s.started).toFixed(1)}s`;show(res)};poll()}
 $('check').onclick=()=>run(true);$('fix').onclick=()=>run(false);
 
-function show(r){if(!r.ok){$('result').style.display='';$('verdict').className='verdict bad';$('verdict').textContent=r.error;return}
- $('result').style.display='';const good=r.command==='plate-sync'?r.in_sync:!r.synthetic_frames&&!(r.counts||{}).jump;
- $('verdict').className='verdict '+(good?'ok':'bad');$('verdict').textContent=r.verdict;
- const chips=[];let N,items=[];
- if(r.command==='plate-sync'){N=r.frames_source;const c=r.counts;
-  chips.push(['Source frames',r.frames_source],['Plate frames',r.frames_plate],['Missing',c.missing+c.missing_head+c.missing_tail],['Extra duplicates',c.duplicate],['Weak match',c.weak_match],['Structure match',r.match_score_median]);
-  if(r.fix)chips.push(['Synthetic after fix',r.fix.synthetic_frames]);
-  if(r.resolution)chips.push(['Size',`${r.resolution.source} / ${r.resolution.plate} → ${r.resolution.fixed}`]);
-  items=r.problems.map(p=>{let pos,len=p.count||1;if(p.source_frames)pos=p.source_frames[0];else if(p.plate_frames)pos=p.plate_frames[0];else pos=p.plate_frame;
-   return {kind:p.type,pos,len,tc:p.source_tc||'',text:p.text}})}
- else{N=r.frames_out;chips.push(['Frames in',r.frames_in],['Frames out',r.frames_out],['Gaps',r.counts.gap],['Frozen',r.counts.freeze],['Jumps (flag only)',r.counts.jump],['Synthetic',r.synthetic_frames]);
-  items=r.events.map(e=>({kind:e.type,pos:e.after_frame??e.at_frame??e.frames[0],len:e.count||1,tc:e.timecode,
-   text:e.type==='gap'?`${e.count} frame(s) missing after frame ${e.after_frame}`:e.type==='freeze'?`frames ${e.frames[0]}-${e.frames[1]} frozen (copies of ${e.repeats_frame})`:`motion jump, ~${e.estimated_missing} frame(s) may be lost (not repaired)`}))}
- if(r.interpolation)chips.push(['Interpolation',r.interpolation.detail]);
- $('chips').innerHTML=chips.map(([k,v])=>`<span class="chip">${k}: <b>${v}</b></span>`).join('');
- const tl=$('tl');tl.innerHTML='';items.forEach(it=>{const m=document.createElement('div');m.className='m';m.title=it.text;
-  m.style.left=(it.pos/Math.max(1,N-1)*100)+'%';m.style.width=Math.max(.3,it.len/N*100)+'%';m.style.background=COL[it.kind]||'#fff';tl.appendChild(m)});
- $('ptable').querySelector('tbody').innerHTML=items.length?items.map(it=>`<tr><td><span class="k" style="background:${COL[it.kind]||'#fff'}"></span>${it.tc}</td><td>${it.text}</td></tr>`).join(''):'<tr><td colspan=2>No problems found.</td></tr>';
- const outs=Object.entries(r.outputs||{}).map(([k,v])=>`${k}: ${v}`).join('<br>');$('foot').innerHTML=outs;
+function show(r){$('err').textContent='';
+ if(!r.ok){$('err').textContent=r.error;return}
  if(r.interpolation)$('engine').textContent=r.interpolation.detail;
- if(r.viewer_url){$('viewer').src=r.viewer_url;$('viewer').style.display=''}}
+ $('foot').innerHTML=Object.entries(r.outputs||{}).map(([k,v])=>`${k}: ${v.replace(/&/g,'&amp;').replace(/</g,'&lt;')}`).join('<br>');
+ if(r.viewer_url){$('viewer').src=r.viewer_url+'?t='+Date.now();$('viewer').style.display=''}}
 </script></body></html>
