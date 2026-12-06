@@ -50,15 +50,24 @@ Each run writes `viewer/index.html`, an offline page (no server) to show the res
 ## Local UI
 
 ```bash
-frame-fixer ui --source ~/shots/sh010_src.mov --plate ~/shots/sh010_restyle.mp4
+frame-fixer ui --clip ~/shots/sh010_restyle.mp4                                # one video
+frame-fixer ui --clip ~/shots/sh010_restyle.mp4 --source ~/shots/sh010_src.mov # AI plate vs its source
 ```
 
-Opens `http://127.0.0.1:8765` (this machine only). Browse or drop the source and the AI plate, press
-**Check** for the timecoded list of bad frames in a few seconds, then **Fix** to write the synced plate with
-RIFE and open the compare viewer in the same page. A *Dropped frames* tab does the same for one clip.
-The command starts the server in the background and returns, so Perplexity can open it for you
-("open the frame fixer app for these two files"). Dropped files are copied into `~/frame-fixer-runs/`, where
-every run's outputs also go.
+Opens `http://127.0.0.1:8765` (this machine only). Drop or browse **one video** and press **Check**: in a few
+seconds a frame timeline under the picture shows every frame green, and the frozen, repeated or skipped ones
+in red. **Fix** rebuilds the red frames with RIFE; the same timeline then compares original and fixed, with a
+*Bad frames only* switch that steps through just the repaired frames side by side.
+
+On its own a video can only show what is visibly wrong inside it: frozen repeats, timestamp gaps, and jumps
+where the image moved two or three times its normal step (the count of skipped frames is an estimate, and
+rebuilding them is an opt-in because it changes the clip length). Add the **source shot** (optional field) and
+an AI plate is checked frame by frame against the original instead: exact missing, duplicated and shifted frames,
+including at the head and tail, and a fixed plate that is 1:1 with the source.
+
+The command starts the server in the background and returns, so Perplexity can open it for you, and replaces an
+outdated server after an update. Dropped files are copied into `~/frame-fixer-runs/`, where every run's outputs
+also go.
 
 ## Install on the GB10
 
@@ -112,7 +121,7 @@ Written next to the input (`<name>_fixed/` or `<plate>_synced/`), or to `-o FOLD
 |---|---|---|
 | `gap` | container timestamps jump by more than one frame | inserts interpolated frames; clip is constant frame rate again |
 | `freeze` | a frame repeats the one before while the shot is moving | replaces the copies with interpolated frames |
-| `jump` | motion spike with no timestamp gap | **flagged only**: the lost count is a guess and inserting frames would change length and sound sync |
+| `jump` | the image moves 2x or more its normal step in one frame (global optical flow), with no timestamp gap | **flagged** by default: the lost count is an estimate and inserting frames changes length and sound sync; `--fill-jumps` rebuilds them |
 
 Locked-off shots with no motion are never called freezes. Pan judder is out of scope.
 

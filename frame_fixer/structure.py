@@ -49,3 +49,22 @@ def motion(smalls: np.ndarray) -> np.ndarray:
     """Mean absolute luma change from the previous frame (0 for frame 0)."""
     d = np.abs(np.diff(smalls.astype(np.int16), axis=0)).mean(axis=(1, 2))
     return np.concatenate([[0.0], d]).astype(np.float32)
+
+
+def flow_motion(path: str | Path, width: int = 480, height: int = 270) -> np.ndarray:
+    """Size of the shot's overall motion from the previous frame, in pixels at 480x270.
+
+    The global motion vector (median flow in x and in y) grows in proportion to how far the image moved,
+    so a step that skipped frames shows up as a clean multiple of the shot's normal step. Shots with no
+    overall motion (locked-off) give ~0 and are not judged.
+    """
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    prev, out = None, []
+    for g in read_frames(path, width, height, gray=True):
+        if prev is None:
+            out.append(0.0)
+        else:
+            f = dis.calc(prev, g, None)
+            out.append(float(np.hypot(np.median(f[..., 0]), np.median(f[..., 1]))))
+        prev = g
+    return np.array(out, np.float32)

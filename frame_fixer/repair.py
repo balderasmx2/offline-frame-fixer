@@ -22,7 +22,7 @@ from .sync import SyncResult
 from .video import Writer, probe, read_frames
 
 
-def plan_from_drops(n: int, events: list[dict]) -> list[dict]:
+def plan_from_drops(n: int, events: list[dict], fill_jumps: bool = False) -> list[dict]:
     replace: dict[int, dict] = {}
     insert_after: dict[int, list[dict]] = {}
     for e in events:
@@ -31,6 +31,10 @@ def plan_from_drops(n: int, events: list[dict]) -> list[dict]:
             lo, hi, cnt = a - 1, b + 1, b - a + 1
             for m, k in enumerate(range(a, b + 1), start=1):
                 replace[k] = {"op": "interp", "a": lo, "b": hi, "t": m / (cnt + 1), "orig": k, "why": "freeze"}
+        elif e["type"] == "jump" and fill_jumps:
+            k, cnt = e["at_frame"] - 1, e["estimated_missing"]
+            insert_after[k] = [{"op": "interp", "a": k, "b": k + 1, "t": m / (cnt + 1), "orig": k,
+                                "why": "jump (estimated count)"} for m in range(1, cnt + 1)]
         elif e["type"] == "gap":
             k, cnt = e["after_frame"], e["count"]
             insert_after[k] = [{"op": "interp", "a": k, "b": k + 1, "t": m / (cnt + 1), "orig": k, "why": "gap"}

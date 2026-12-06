@@ -149,3 +149,13 @@ def test_ui_server_check(demo, tmp_path, monkeypatch):
         assert job["result"]["counts"]["duplicate"] == 2 and "fixed_plate" not in job["result"]["outputs"]
     finally:
         srv.shutdown()
+
+
+def test_single_video_check_finds_skips_and_repeats(demo, tmp_path, capsys):
+    """Without the source, the plate alone still shows its repeats and the steps where frames were skipped."""
+    assert main(["repair", str(demo / "plate_ai.mp4"), "-o", str(tmp_path), "--check-only", "--no-viewer"]) == 0
+    r = json.loads(capsys.readouterr().out)
+    got = [(e["type"], e.get("at_frame", e.get("frames")), e.get("estimated_missing", e.get("count"))) for e in r["events"]]
+    assert got == [("jump", 28, 2), ("freeze", [57, 58], 2), ("jump", 73, 1)]
+    assert main(["repair", str(demo / "source.mov"), "-o", str(tmp_path / "s"), "--check-only", "--no-viewer"]) == 0
+    assert json.loads(capsys.readouterr().out)["events"] == []

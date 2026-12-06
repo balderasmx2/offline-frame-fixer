@@ -47,7 +47,7 @@ LOCK = threading.Lock()
 
 def _args(**kw) -> argparse.Namespace:
     base = dict(out=None, interp="auto", rife_dir=None, codec="prores", no_viewer=False, force=False,
-                check_only=False, size="plate")
+                check_only=False, size="plate", fill_jumps=False)
     base.update(kw)
     return argparse.Namespace(**base)
 
@@ -58,7 +58,8 @@ def _run_job(jid: str, body: dict) -> None:
         mode = body.get("mode", "plate-sync")
         check = bool(body.get("check_only"))
         if mode == "repair":
-            res = cli.cmd_repair(_args(clip=body["clip"], out=str(out), check_only=check))
+            res = cli.cmd_repair(_args(clip=body["clip"], out=str(out), check_only=check,
+                                       fill_jumps=bool(body.get("fill_jumps"))))
         else:
             res = cli.cmd_plate_sync(_args(source=body["source"], plate=body["plate"], out=str(out),
                                            check_only=check, size=body.get("size", "plate")))
