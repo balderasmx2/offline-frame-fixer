@@ -21,7 +21,8 @@ import numpy as np
 
 FREEZE_DIFF = 0.35    # mean |Δluma| (0-255) below this = identical frame
 MOVING = 1.2          # local motion above this = the shot is moving
-JUMP_RATIO = 3.0      # motion spike vs local median
+JUMP_RATIO = 1.7      # motion step vs the shot's normal step around it
+JUMP_MIN_FLOW = 0.5   # px at 480x270: below this the shot is too still to judge
 
 
 def _local_median(m: np.ndarray, k: int, exclude: set[int], r: int = 6) -> float:
@@ -30,7 +31,7 @@ def _local_median(m: np.ndarray, k: int, exclude: set[int], r: int = 6) -> float
     return float(np.median(vals)) if vals else 0.0
 
 
-def detect(motion: np.ndarray, times: list[float], fps: float) -> list[dict]:
+def detect(motion: np.ndarray, times: list[float], fps: float, flow: np.ndarray | None = None) -> list[dict]:
     n = len(motion)
     events: list[dict] = []
     # timestamp gaps
@@ -62,15 +63,17 @@ def detect(motion: np.ndarray, times: list[float], fps: float) -> list[dict]:
         if around >= MOVING and motion[b + 1] >= MOVING * 0.5:
             events.append({"type": "freeze", "frames": [a, b], "count": b - a + 1, "repeats_frame": a - 1,
                            "motion_around": round(around, 2)})
-    # unexplained motion spikes
+    # unexplained motion spikes: the image moved a multiple of its normal step in one frame
+    step = flow if flow is not None else motion
     for k in range(2, n - 1):
-        if k in frozen_set or (k - 1) in gap_after:
-            continue
-        med = _local_median(motion, k, frozen_set)
-        if med >= MOVING and motion[k] > JUMP_RATIO * med and motion[k] > 6:
-            est = max(1, int(round(motion[k] / med)) - 1)
+        if k in frozen_set or (k - 1) in frozen_set or (k - 1) in gap_after:
+            continue  # the step out of a freeze is the freeze's own catch-up, already handled
+        med = _local_median(step, k, frozen_set)
+        floor = JUMP_MIN_FLOW if flow is not None else MOVING
+        if med >= floor and step[k] > JUMP_RATIO * med and (flow is not None or step[k] > 6):
+            est = max(1, int(round(step[k] / med)) - 1)
             events.append({"type": "jump", "at_frame": k, "estimated_missing": est,
-                           "motion": round(float(motion[k]), 2), "motion_around": round(med, 2)})
+                           "motion": round(float(step[k]), 2), "motion_around": round(med, 2)})
     order = {"gap": "after_frame", "freeze": "frames", "jump": "at_frame"}
     events.sort(key=lambda e: e[order[e["type"]]][0] if e["type"] == "freeze" else e[order[e["type"]]])
     return events

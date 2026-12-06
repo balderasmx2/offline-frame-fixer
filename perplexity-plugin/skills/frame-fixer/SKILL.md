@@ -25,8 +25,8 @@ If the user asks for the app, the UI, the page or a visual check, open the local
 leave out the ones not given). It returns at once:
 
 ```
-~/offline-frame-fixer/.venv/bin/frame-fixer ui --source <SOURCE> --plate <PLATE>
-~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <CLIP>
+~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <VIDEO>
+~/offline-frame-fixer/.venv/bin/frame-fixer ui --clip <PLATE> --source <SOURCE>
 ```
 
 Then give the `url` it printed and say: press Check to find bad frames, Fix to write the synced plate.

@@ -77,27 +77,34 @@ def cmd_repair(args) -> dict:
     _, smalls = structure.clip_signatures(clip)
     mot = structure.motion(smalls)
     times = frame_times(clip)
-    events = drops.detect(mot, times, float(fps))
+    events = drops.detect(mot, times, float(fps), structure.flow_motion(clip))
     for e in events:
         k = e.get("after_frame", e.get("at_frame", (e.get("frames") or [0])[0]))
         e["timecode"] = clock.tc(k)
-    plan = repair.plan_from_drops(len(mot), events)
+    plan = repair.plan_from_drops(len(mot), events, fill_jumps=args.fill_jumps)
     syn = repair.synthetic(plan)
     out = _out_dir(args.out, clip, "fixed")
     result: dict = {"ok": True, "command": "repair", "clip": str(clip), "fps": info["fps_label"],
                     "timecode_start": info["timecode"], "frames_in": len(mot), "frames_out": len(plan),
                     "events": events,
-                    "counts": {t: sum(e.get("count", 1) for e in events if e["type"] == t)
-                               for t in ("gap", "freeze", "jump")},
+                    "counts": {t: sum(e.get("count", e.get("estimated_missing", 1)) for e in events
+                                       if e["type"] == t) for t in ("gap", "freeze", "jump")},
                     "synthetic_frames": len(syn), "outputs": {}}
-    if not syn:
-        result["verdict"] = "No repairable dropped frames found." + (
-            " Motion jumps were flagged for review (not repaired)." if result["counts"]["jump"] else "")
+    c = result["counts"]
+    found = [f"{c['freeze']} frozen repeat(s)" if c["freeze"] else "",
+             f"{c['gap']} missing frame(s) at timestamp gaps" if c["gap"] else "",
+             f"~{c['jump']} frame(s) skipped at {sum(e['type'] == 'jump' for e in events)} motion jump(s)"
+             if c["jump"] else ""]
+    found = ", ".join(x for x in found if x)
+    if not events:
+        result["verdict"] = "No dropped, frozen or skipped frames found."
+    elif args.check_only:
+        result["verdict"] = (f"Found {found}. Fix will rebuild {len(syn)} frame(s)."
+                             + ("" if args.fill_jumps or not c["jump"] else
+                                " Jumps are flagged only: tick 'rebuild jumps' or add the source shot to repair them."))
     else:
-        result["verdict"] = ((f"Found {len(syn)} frame(s) to repair: {result['counts']['freeze']} frozen repeat(s), "
-                              f"{result['counts']['gap']} missing frame(s). Run Fix to rebuild them.") if args.check_only else
-                             (f"Repaired {len(syn)} frame(s): {result['counts']['freeze']} frozen repeat(s) replaced, "
-                              f"{result['counts']['gap']} missing frame(s) inserted. Every new frame is listed as synthetic."))
+        result["verdict"] = (f"Found {found}. Rebuilt {len(syn)} frame(s), each listed as synthetic."
+                             + ("" if args.fill_jumps or not c["jump"] else " Jumps were flagged, not repaired."))
     rows = []
     out_clock = Clock(fps, info["timecode"])
     for a, b in _runs(syn):
@@ -125,7 +132,7 @@ def cmd_repair(args) -> dict:
             first_pos.setdefault(e["orig"], p)
         marks = [{"pos": first_pos.get(e["at_frame"], 0), "kind": "jump",
                   "label": f"motion jump, ~{e['estimated_missing']} frame(s) may be lost (flagged, not repaired)"}
-                 for e in events if e["type"] == "jump"]
+                 for e in events if e["type"] == "jump" and not args.fill_jumps]
         page = compare.build(out, clip.name, float(fps), tracks, positions, marks,
                              summary=[result["verdict"]], mode="repair", before="original")
         result["outputs"]["viewer"] = str(page)
@@ -313,6 +320,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("repair", help="find and repair dropped frames in one clip")
     p.add_argument("clip")
+    p.add_argument("--fill-jumps", action="store_true",
+                   help="also rebuild the estimated missing frames at motion jumps (adds frames, changes length)")
     common(p)
     p = sub.add_parser("plate-sync", help="check an AI plate against its source frame by frame and re-sync it")
     p.add_argument("source")

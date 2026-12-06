@@ -35,22 +35,18 @@ dialog::backdrop{background:#000a}#bpath{padding:10px 14px;border-bottom:1px sol
 </style></head><body>
 <header><h1>offline-frame-fixer</h1><span class="badge">● runs on this machine · no cloud</span><span style="flex:1"></span><span class="small" id="engine"></span></header>
 <main>
-<div class="tabs"><div class="tab on" data-mode="plate-sync">AI plate sync</div><div class="tab" data-mode="repair">Dropped frames</div></div>
-
 <div class="inputs" id="inputs">
- <div class="drop" data-key="source"><h3>Source shot</h3>
-  <div class="row"><input type="text" id="source" placeholder="/path/to/source.mov or drop a file here"><button data-browse="source">Browse</button></div>
-  <span class="hint" id="h-source">The camera original.</span></div>
- <div class="drop" data-key="plate"><h3>AI plate</h3>
-  <div class="row"><input type="text" id="plate" placeholder="/path/to/plate.mp4 or drop a file here"><button data-browse="plate">Browse</button></div>
-  <span class="hint" id="h-plate">Restyle or neural render of that shot.</span></div>
- <div class="drop" data-key="clip" style="display:none"><h3>Clip</h3>
+ <div class="drop" data-key="clip"><h3>Video to check</h3>
   <div class="row"><input type="text" id="clip" placeholder="/path/to/clip.mov or drop a file here"><button data-browse="clip">Browse</button></div>
-  <span class="hint" id="h-clip">A clip with dropped or frozen frames.</span></div>
+  <span class="hint" id="h-clip">Any clip or AI plate. Check finds frozen, repeated and missing frames on its own.</span></div>
+ <div class="drop" data-key="source"><h3>Source shot <span style="text-transform:none;font-weight:400">(optional)</span></h3>
+  <div class="row"><input type="text" id="source" placeholder="only for AI plates: the camera original"><button data-browse="source">Browse</button></div>
+  <span class="hint" id="h-source">Add it to check an AI plate frame by frame against the original and re-sync it 1:1.</span></div>
 </div>
 
 <div class="actions">
  <button id="check" title="Find bad frames, no video written">Check</button><button id="fix" class="primary" title="Rebuild bad frames with RIFE and write the fixed video">Fix</button>
+ <label class="small" id="jumpWrap" title="Without a source the number of skipped frames is an estimate, and adding them changes the clip length"><input type="checkbox" id="jumps"> Also rebuild skipped frames at jumps</label>
  <label class="small" id="sizeWrap">Fixed plate size <select id="size"><option value="plate">keep plate</option><option value="source">match source</option></select></label>
  <span id="status"></span>
 </div>
@@ -64,25 +60,22 @@ dialog::backdrop{background:#000a}#bpath{padding:10px 14px;border-bottom:1px sol
  <div style="padding:10px 14px;text-align:right"><button onclick="document.getElementById('browser').close()">Cancel</button></div></dialog>
 
 <script>
-let mode='plate-sync',busy=false,target=null;
+let busy=false,target=null;
 const $=id=>document.getElementById(id);
-const COL={missing:'#ff6b5e',missing_head:'#ff6b5e',missing_tail:'#ff6b5e',duplicate:'#c58bff',weak_match:'#8c94a1',gap:'#ff6b5e',freeze:'#ffc24a',jump:'#ff9d5e'};
 const q=new URLSearchParams(location.search);
-['source','plate','clip'].forEach(k=>{if(q.get(k))$(k).value=q.get(k)});
-if(q.get('clip')&&!q.get('source'))setMode('repair');
-
-function setMode(m){mode=m;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.mode===m));
- const rep=m==='repair';document.querySelector('[data-key=source]').style.display=rep?'none':'';
- document.querySelector('[data-key=plate]').style.display=rep?'none':'';document.querySelector('[data-key=clip]').style.display=rep?'':'none';
- $('inputs').classList.toggle('one',rep);$('sizeWrap').style.display=rep?'none':'';$('viewer').style.display='none'}
-document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>!busy&&setMode(t.dataset.mode));
+if(q.get('clip'))$('clip').value=q.get('clip');
+if(q.get('plate'))$('clip').value=q.get('plate');
+if(q.get('source'))$('source').value=q.get('source');
+const withSource=()=>$('source').value.trim()!=='';
+function sizeVis(){$('sizeWrap').style.display=withSource()?'':'none';$('jumpWrap').style.display=withSource()?'none':''}
+$('source').addEventListener('input',sizeVis);sizeVis();
 
 // file browser (server side, so paths are real paths on this machine)
 async function ls(path){const r=await (await fetch('/api/ls?path='+encodeURIComponent(path||''))).json();
  $('bpath').textContent=r.path;const L=$('blist');L.innerHTML='';
  const add=(label,fn)=>{const d=document.createElement('div');d.textContent=label;d.onclick=fn;L.appendChild(d)};
  add('⬑  ..',()=>ls(r.parent));r.dirs.forEach(d=>add('📁  '+d,()=>ls(r.path+'/'+d)));
- r.videos.forEach(v=>add('🎞  '+v,()=>{$(target).value=r.path+'/'+v;$('browser').close()}))}
+ r.videos.forEach(v=>add('🎞  '+v,()=>{$(target).value=r.path+'/'+v;$('browser').close();sizeVis()}))}
 document.querySelectorAll('[data-browse]').forEach(b=>b.onclick=()=>{target=b.dataset.browse;const cur=$(target).value;
  ls(cur?cur.replace(/\/[^/]*$/,''):'');$('browser').showModal()});
 
@@ -92,14 +85,15 @@ document.querySelectorAll('.drop').forEach(z=>{const key=z.dataset.key;
  z.ondrop=async e=>{e.preventDefault();z.classList.remove('over');const f=e.dataTransfer.files[0];if(!f)return;
   const h=$('h-'+key);h.textContent='Copying '+f.name+' into the local runs folder…';
   const r=await (await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
-  $(key).value=r.path;h.textContent='Copied locally: '+f.name}});
+  $(key).value=r.path;h.textContent='Copied locally: '+f.name;sizeVis()}});
 
 async function run(checkOnly){if(busy)return;busy=true;$('check').disabled=$('fix').disabled=true;
- $('viewer').style.display='none';const body={mode,check_only:checkOnly,size:$('size').value};
- if(mode==='repair')body.clip=$('clip').value.trim();else{body.source=$('source').value.trim();body.plate=$('plate').value.trim()}
+ $('viewer').style.display='none';const body={check_only:checkOnly,size:$('size').value,fill_jumps:$('jumps').checked};
+ if(withSource()){body.mode='plate-sync';body.source=$('source').value.trim();body.plate=$('clip').value.trim()}
+ else{body.mode='repair';body.clip=$('clip').value.trim()}
  const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
  if(!r.ok){$('status').textContent=j.error;busy=false;$('check').disabled=$('fix').disabled=false;return}
- const label=checkOnly?'Checking':'Fixing (RIFE)';
+ const label=(checkOnly?'Checking':'Fixing (RIFE)')+(withSource()?' against the source':'');
  const poll=async()=>{const s=await (await fetch('/api/job/'+j.job)).json();
   if(s.status==='running'){$('status').textContent=`${label}… ${s.elapsed}s`;return setTimeout(poll,700)}
   busy=false;$('check').disabled=$('fix').disabled=false;
